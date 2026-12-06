@@ -2,16 +2,7 @@
 
 CrecelleHack is an actively maintained variant of NetHack 5.0. Delve into
 a lush, growing dungeon filled with strange creatures and retrieve the
-Amulet of Yendor for your god. Play online at hardfought.org.
-
-## AI Disclaimer
-
-While this variant branches off Vanilla NetHack 5.0, which may contain
-code created with LLM assistance, this variant itself was written without
-the use of Claude or similar tools. Aside from my ethical and philosophical
-objections to AI usage, I (somehow) derive great joy from writing C code.
-Using AI would deprive me of this, as well as the many learning opportunities
-afforded to me.
+Amulet of Yendor for your god. Play online at [hardfought.org](https://www.hardfought.org/nethack/hterm/).
 
 ## Configuration
 
@@ -22,6 +13,19 @@ at the top of [the opthelp file](dat/opthelp).
 is available to be copied.
 - If you would like to view these options in game, the top of the
   #options menu is populated by Crecelle-specific options.
+
+## On AI
+
+This variant itself was written without the use of Claude or similar tools.
+Aside from my stringent ethical and philosophical objections to generative AI,
+I (somehow) derive great joy from writing C code. Using AI would deprive me
+of this, as well as the many learning opportunities afforded to me during
+coding.
+
+This variant branches off of NetHack 5.0, however, which 
+contains AI-assisted commits. Thus far this code seems limited to bug fixes
+and translation infrastructure, the latter of which is not yet part of the
+main branch. It is up to the player to determine their level of comfort with this.
 
 ## Documentation
 
