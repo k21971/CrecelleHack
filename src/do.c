@@ -1,4 +1,4 @@
-/* NetHack 5.0	do.c	$NHDT-Date: 1781973045 2026/06/20 16:30:45 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.411 $ */
+/* $NHDT-Header: NetHack 5.0 do.c 2026/10/17_14:49:13 NetHack-5.0:1.416 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Derek S. Ray, 2015. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -23,6 +23,8 @@ staticfn void temperature_change_msg(schar);
 staticfn void exposure_change_msg(schar);
 staticfn void biome_change_msg(schar);
 staticfn boolean better_not_try_to_drop_that(struct obj *);
+staticfn void open_shortcut(void);
+staticfn int shortcut_ok(struct obj *);
 
     /* static boolean badspot(coordxy,coordxy); */
 
@@ -138,7 +140,8 @@ boulder_hits_pool(
                     hliquid("lava"), (how_resistant(FIRE_RES) > 50) ? '.' : '!');
                 burn_away_slime();
                 dmg = resist_reduce(d(3, 6), FIRE_RES);
-                losehp(Maybe_Half_Phys(dmg), /* lava damage */
+                losehp(
+                    Maybe_Adjust_Phys(dmg, STRANGE_OBJECT), /* lava damage */
                        "molten lava", KILLED_BY);
             } else if (!fills_up && flags.verbose
                        && (pushing ? !Blind : cansee(rx, ry))) {
@@ -231,7 +234,7 @@ flooreffects(
                 mtmp->mtrapped = 0;
             } else {
                 if (!Passes_walls && !throws_rocks(gy.youmonst.data)) {
-                    losehp(Maybe_Half_Phys(rnd(15)),
+                    losehp(Maybe_Adjust_Phys(rnd(15), BOULDER),
                            "squished under a boulder", NO_KILLER_PREFIX);
                     goto deletedwithboulder;
                 } else
@@ -1334,7 +1337,7 @@ dodown(void)
             if (y_n(qbuf) == 'y') {
                 if (!rn2(3)) {
                     actn = "manage to squeeze";
-                    losehp(Maybe_Half_Phys(rnd(4)),
+                    losehp(Maybe_Adjust_Phys(rnd(4), STRANGE_OBJECT),
                            "contusion from a small passage", KILLED_BY);
                 } else {
                     You("were unable to fit %s.", down_or_thru);
@@ -1346,6 +1349,23 @@ dodown(void)
         }
         You("%s %s the %s.", actn, down_or_thru,
             trap->ttyp == HOLE ? "hole" : "trap door");
+    }
+    /* shortcut ladder */
+    if (ladder_down && on_level(&mineend_level, &u.uz)) {
+        d_level newlevel;
+        if (!u.uevent.uopened_mines_shortcut) {
+            pline("This ladder is blocked by a Yendorian mechanism.");
+            open_shortcut();
+        }
+        if (u.uevent.uopened_mines_shortcut) {
+            ga.at_ladder = TRUE;
+            assign_level(&newlevel, &medusa_level);
+            goto_level(&newlevel, TRUE, FALSE, FALSE);
+            ga.at_ladder = FALSE;
+            return ECMD_TIME;
+        } else {
+            return ECMD_OK;
+        }
     }
     if (trap && Is_stronghold(&u.uz)) {
         goto_hell(FALSE, TRUE);
@@ -1417,6 +1437,26 @@ doup(void)
         return ECMD_OK;
     }
     ga.at_ladder = (boolean) (levl[u.ux][u.uy].typ == LADDER);
+
+    /* shortcut ladder */
+    if (ga.at_ladder && on_level(&medusa_level, &u.uz)) {
+        d_level newlevel;
+        if (!u.uevent.uopened_mines_shortcut) {
+            pline("This ladder is blocked by a Yendorian mechanism.");
+            open_shortcut();
+        }
+        if (u.uevent.uopened_mines_shortcut) {
+            if (Hallucination)
+                pline("What a thrill!");
+            assign_level(&newlevel, &mineend_level);
+            goto_level(&newlevel, TRUE, FALSE, FALSE);
+            ga.at_ladder = FALSE;
+            return ECMD_TIME;
+        } else {
+            return ECMD_OK;
+        }
+    }
+
     prev_level(TRUE);
     ga.at_ladder = FALSE;
     return ECMD_TIME;
@@ -1449,7 +1489,18 @@ currentlevel_rewrite(void)
     return nhfp;
 }
 
+void
+do_idlecheckpoint(void)
+{
+    program_state.in_idlecheckpoint = 1;
 #ifdef INSURANCE
+    save_currentstate();
+#endif /* INSURANCE */
+    program_state.in_idlecheckpoint = 0;
+}
+
+#ifdef INSURANCE
+
 void
 save_currentstate(void)
 {
@@ -1697,10 +1748,6 @@ goto_level(
     /* digging context is level-aware and can actually be resumed if
        hero returns to the previous level without any intervening dig */
 
-#ifdef WHEREIS_FILE
-    touch_whereis();
-#endif
-
     if (falling) /* assuming this is only trap door or hole */
         impact_drop((struct obj *) 0, u.ux, u.uy, newlevel->dlevel);
 
@@ -1885,7 +1932,7 @@ goto_level(
                 if (u.usteed)
                     dismount_steed(DISMOUNT_FELL);
                 else
-                    losehp(Maybe_Half_Phys(rnd(3)),
+                    losehp(Maybe_Adjust_Phys(rnd(3), STRANGE_OBJECT),
                            ga.at_ladder ? "falling off a ladder"
                                      : "tumbling down a flight of stairs",
                            KILLED_BY);
@@ -2090,6 +2137,11 @@ goto_level(
     }
 
     assign_level(&u.uz0, &u.uz); /* reset u.uz0 */
+#ifdef WHEREIS_FILE
+    /* must come after u.uz has been assigned the destination above,
+       otherwise this publishes the level the hero just left */
+    touch_whereis();
+#endif
 #ifdef INSURANCE
     save_currentstate();
 #endif
@@ -2116,7 +2168,7 @@ goto_level(
     if (do_fall_dmg) {
         int dmg = d(max(dist, 1), 6);
 
-        dmg = Maybe_Half_Phys(dmg);
+        dmg = Maybe_Adjust_Phys(dmg, 0);
         losehp(dmg, "falling down a mine shaft", KILLED_BY);
     }
 
@@ -2260,7 +2312,7 @@ boolean
 revive_corpse(struct obj *corpse)
 {
     struct monst *mtmp, *mcarry;
-    boolean is_uwep, chewed;
+    boolean is_uwep, chewed, hunk;
     xint16 where;
     char cname[BUFSZ];
     struct obj *container = (struct obj *) 0;
@@ -2277,8 +2329,9 @@ revive_corpse(struct obj *corpse)
                || (where == OBJ_BURIED && is_reviver(&mons[montype])));
     is_uwep = (corpse == uwep);
     chewed = (corpse->oeaten != 0);
+    hunk = (corpse->hunk_o_food != 0);
     Strcpy(cname, corpse_xname(corpse,
-                               chewed ? "bite-covered" : (const char *) 0,
+                               hunk ? "piece" : chewed ? "bite-covered" : (const char *) 0,
                                CXN_SINGULAR));
     mcarry = (where == OBJ_MINVENT) ? corpse->ocarry : 0;
     /* mcarry is NULL for (where == OBJ_BURIED and OBJ_CONTAINED) now */
@@ -2320,7 +2373,8 @@ revive_corpse(struct obj *corpse)
 
                 if (canseemon(mtmp)) {
                     pline("%s rises from the dead%s!",
-                          chewed ? Adjmonnam(mtmp, "bite-covered")
+                          hunk ? Adjmonnam(mtmp, "gibbed")
+                          : chewed ? Adjmonnam(mtmp, "bite-covered")
                                  : Monnam(mtmp),
                           effect);
                 } else {
@@ -2338,7 +2392,8 @@ revive_corpse(struct obj *corpse)
                           canspotmon(mtmp) ? "revives" : "disappears");
                 else if (canspotmon(mtmp))
                     pline("%s suddenly appears!",
-                          chewed ? Adjmonnam(mtmp, "bite-covered")
+                          hunk ? Adjmonnam(mtmp, "gibbed")
+                          : chewed ? Adjmonnam(mtmp, "bite-covered")
                                  : Monnam(mtmp));
             }
             break;
@@ -2633,6 +2688,36 @@ heal_legs(
         if (how == 0)
             encumber_msg();
     }
+}
+
+/* open a shortcut between distant levels */
+void
+open_shortcut()
+{
+    struct obj *pick;
+    pick = getobj("operate the mechanism with", shortcut_ok, GETOBJ_NOFLAGS);
+    if (!pick)
+        return;
+    You("use %s to defeat the mechanism.", yobjnam(pick, (char *) 0));
+    u.uevent.uopened_mines_shortcut = TRUE;
+    record_achievement(ACH_SHORTCUT);
+    if (pick->otyp == YENDORIAN_LOCKSTONE) {
+        useup(pick);
+        makeknown(YENDORIAN_LOCKSTONE);
+    }
+}
+
+/* items that can be used to unlock shortcut paths */
+staticfn int
+shortcut_ok(struct obj *obj)
+{
+    if (!obj)
+        return GETOBJ_EXCLUDE;
+
+    if (obj->otyp == MASTER_KEY
+        || obj->otyp == YENDORIAN_LOCKSTONE)
+        return GETOBJ_SUGGEST;
+    return GETOBJ_EXCLUDE;
 }
 
 /*do.c*/

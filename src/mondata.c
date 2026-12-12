@@ -1,4 +1,4 @@
-/* NetHack 5.0	mondata.c	$NHDT-Date: 1781973056 2026/06/20 16:30:56 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.148 $ */
+/* $NHDT-Header: NetHack 5.0 mondata.c 2026/06/20_22:26:43 NetHack-5.0:1.150 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2011. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -217,7 +217,8 @@ boolean
 resists_sick(struct monst *mon)
 {
     if (mon->data->mlet == S_FUNGUS
-            || mon->data == &mons[PM_GHOUL])
+            || mon->data == &mons[PM_GHOUL]
+            || mon->data == &mons[PM_GHAST])
         return TRUE;
     return defended(mon, AD_DISE);
 }
@@ -265,9 +266,7 @@ resists_blnd(struct monst *mon)
 
     if (is_you ? (Blind || Unaware)
                : (mon->mblinded || !mon->mcansee || !haseyes(ptr)
-                  /* BUG: temporary sleep sets mfrozen, but since
-                          paralysis does too, we can't check it */
-                  || mon->msleeping))
+                  || mon->msleeping || timed_sleep(mon)))
         return TRUE;
     /* yellow light, Archon; !dust vortex, !cobra, !raven */
     if (dmgtype_fromattack(ptr, AD_BLND, AT_EXPL)
@@ -1368,6 +1367,7 @@ static const short grownups[][2] = {
     { PM_KOP_LIEUTENANT, PM_KOP_KAPTAIN },
     { PM_PAPER_GOLEM, PM_SCROLEM },
     { PM_SERVANT, PM_HEAD_SERVANT },
+    { PM_GHOUL, PM_GHAST },
     { NON_PM, NON_PM }
 };
 

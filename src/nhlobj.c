@@ -1,4 +1,4 @@
-/* NetHack 5.0	nhlobj.c	$NHDT-Date: 1781973058 2026/06/20 16:30:58 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.42 $ */
+/* $NHDT-Header: NetHack 5.0 nhlobj.c 2026/06/20_22:26:43 NetHack-5.0:1.44 $ */
 /*      Copyright (c) 2019 by Pasi Kallinen */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -217,7 +217,6 @@ l_obj_objects_to_table(lua_State *L)
     nhl_add_table_entry_int(L, "nowish", o->oc_nowish);
     nhl_add_table_entry_int(L, "big", o->oc_big);
     /* TODO: oc_bimanual, oc_bulky */
-    nhl_add_table_entry_int(L, "finesse", o->oc_finesse);
     nhl_add_table_entry_int(L, "tough", o->oc_tough);
     nhl_add_table_entry_int(L, "dir", o->oc_dir); /* TODO: convert to text */
     nhl_add_table_entry_str(L, "material", MAT_NAME(o->oc_material));
@@ -271,6 +270,7 @@ l_obj_to_table(lua_State *L)
     nhl_add_table_entry_int(L, "owt", obj->owt);
     nhl_add_table_entry_int(L, "quan", obj->quan);
     nhl_add_table_entry_int(L, "spe", obj->spe);
+    nhl_add_table_entry_int(L, "slots", obj->tuner_slots);
 
     if (obj->otyp == STATUE)
         nhl_add_table_entry_int(L, "historic",
@@ -360,7 +360,7 @@ l_obj_new_readobjnam(lua_State *L)
 
         Sprintf(buf, "%s", luaL_checkstring(L, 1));
         lua_pop(L, 1);
-        if ((otmp = readobjnam(buf, NULL)) == &hands_obj)
+        if ((otmp = readobjnam(buf, NULL)) && Is_pseudoobj(otmp))
             otmp = NULL;
         (void) l_obj_push(L, otmp);
         return 1;

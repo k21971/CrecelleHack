@@ -1,4 +1,4 @@
-/* NetHack 5.0	getline.c	$NHDT-Date: 1781973100 2026/06/20 16:31:40 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.71 $ */
+/* $NHDT-Header: NetHack 5.0 getline.c 2026/06/20_22:26:43 NetHack-5.0:1.74 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Michael Allison, 2006. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -78,7 +78,11 @@ hooked_tty_getlin(
 
     for (;;) {
         (void) fflush(stdout);
-        Strcat(strcat(strcpy(gt.toplines, query), " "), obufp);
+        /* query can be up to QBUFSZ and obufp up to BUFSZ (a caller can
+           preload it under EDIT_GETLIN), so together they can exceed
+           gt.toplines[TBUFSZ], which is followed by gt.thrownobj */
+        (void) snprintf(gt.toplines, sizeof gt.toplines, "%s %s",
+                        query, obufp);
         term_curs_set(1);
         c = pgetchar();
         term_curs_set(0);

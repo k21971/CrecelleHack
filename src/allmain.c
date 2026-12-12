@@ -1,4 +1,4 @@
-/* NetHack 5.0	allmain.c	$NHDT-Date: 1781973040 2026/06/20 16:30:40 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.304 $ */
+/* $NHDT-Header: NetHack 5.0 allmain.c 2026/08/23_22:51:13 NetHack-5.0:1.309 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2012. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -188,6 +188,8 @@ moveloop_core(void)
     int numdogs;
     struct monst *weakdog;
 
+    gu.uasmon_top_of_moveloop = gu.uasmon_generation;
+
 #ifdef SAFERHANGUP
     if (program_state.done_hup)
         end_of_input();
@@ -292,6 +294,8 @@ moveloop_core(void)
                 settrack();
 
                 svm.moves++;
+                if (svm.midboss_counter > 0)
+                    svm.midboss_counter--;
                 /*
                  * Never allow 'moves' to grow big enough to wrap.
                  * We don't care what the maximum possible 'long int'
@@ -308,6 +312,17 @@ moveloop_core(void)
                 /* 'moves' is misnamed; it represents turns; hero_seq is
                    a value that is distinct every time the hero moves */
                 gh.hero_seq = svm.moves << 3;
+
+                /* Anacrusis fade messages */
+                if (Race_if(PM_ANACRUSIS)) {
+                    if (svm.moves == ANC_VOICE_HALF) {
+                        pline("Your voice is half gone...");
+                        stop_occupation();
+                    } else if (svm.moves == ANC_VOICE_GONE) {
+                        pline("Your voice fails completely.");
+                        stop_occupation();
+                    }
+                }
 
                 if (flags.time && !svc.context.run)
                     disp.time_botl = TRUE; /* 'moves' just changed */
@@ -329,10 +344,18 @@ moveloop_core(void)
                     u.uconduct.conflicting++;
 
 #ifdef EXTRAINFO_FN
-                if ((prev_dgl_extrainfo == 0) || (prev_dgl_extrainfo < (svm.moves + 250))) {
+                /* refresh the dgamelaunch watch-menu entry periodically;
+                   rewriting it every turn would be a file create+chmod+
+                   write per turn per live game for no visible benefit */
+                if (prev_dgl_extrainfo == 0
+                    || prev_dgl_extrainfo + 250 < svm.moves) {
                     prev_dgl_extrainfo = svm.moves;
                     mk_dgl_extrainfo();
                 }
+#endif
+#ifdef WHEREIS_FILE
+                /* honour a SIGUSR1 that arrived since the last turn */
+                ck_whereis();
 #endif
 
                 /* One possible result of prayer is healing.  Whether or
@@ -346,6 +369,13 @@ moveloop_core(void)
                 if (u.uinvulnerable) {
                     /* for the moment at least, you're in tiptop shape */
                     mvl_wtcap = UNENCUMBERED;
+                } else if (Bleeding) {
+                    if (Regeneration)
+                        make_bleeding(0L, TRUE);
+                    else if (u.uhp > 1 || Luck < 0) {
+                        losehp(1, "bled out", NO_KILLER_PREFIX);
+                    }
+                    shed_blood(gy.youmonst.data, u.ux, u.uy, FALSE);
                 } else if (!Upolyd ? (u.uhp < u.uhpmax)
                            : (u.mh < u.mhmax
                               || gy.youmonst.data->mlet == S_EEL)) {
@@ -938,6 +968,8 @@ newgame(void)
     if (flags.legacy) {
         if (Race_if(PM_GNOME) && u.uroleplay.altstarts)
             com_pager("legacy");
+        else if (Race_if(PM_ANACRUSIS))
+            com_pager("anacrusis_legacy");
         else
             com_pager("crecelle_legacy");
     }
@@ -947,6 +979,7 @@ newgame(void)
     urealtime.realtime = 0L;
     urealtime.start_timing = getnow();
     program_state.something_worth_saving++; /* useful data now exists */
+    svm.midboss_counter = rn1(3000, 2000);
 #ifdef INSURANCE
     save_currentstate();
 #endif
@@ -1056,7 +1089,7 @@ welcome(boolean new_game) /* false => restoring an old game */
         livelog_printf(LL_ACHIEVE, "%s the%s entered the dungeon",
                        svp.plname, buf);
         if (Race_if(PM_ANACRUSIS))
-            pline("Beware: your song is strong, but your voice has already begun to fade...");
+            pline("Beware: your voice has already begun to fade...");
     } else {
         /* if restoring in Gehennom, give same hot/smoky message as when
            first entering it */

@@ -1,4 +1,4 @@
-/* NetHack 5.0	muse.c	$NHDT-Date: 1781973057 2026/06/20 16:30:57 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.248 $ */
+/* $NHDT-Header: NetHack 5.0 muse.c 2026/06/20_22:26:43 NetHack-5.0:1.250 $ */
 /*      Copyright (C) 1990 by Ken Arromdee                         */
 /* NetHack may be freely redistributed.  See license for details.  */
 
@@ -597,7 +597,7 @@ find_defensive(struct monst *mtmp, boolean tryescape)
         }
     } else if (has_coating(x, y, COAT_ASHES) && !nolimbs(mtmp->data)
                 && !is_floater(mtmp->data) && haseyes(gy.youmonst.data)
-                && !Blind && m_next2u(mtmp) && ash_kicker(mtmp->data)
+                && !Blind && m_next2u(mtmp) && is_devious(mtmp->data)
                 && !mtmp->mpeaceful) {
         gm.m.has_defense = MUSE_COAT_ASHES;
     } else if (has_coating(x, y, COAT_BLOOD) && is_vampire(mtmp->data)) {
@@ -3406,7 +3406,7 @@ munslime(struct monst *mon, boolean by_you)
             }
         }
         if (t && t->ttyp == FIRE_TRAP)
-            return muse_unslime(mon, &hands_obj, t, by_you);
+            return muse_unslime(mon, &pseudoobj[pseudo_hands], t, by_you);
 
     } /* MUSE */
 
@@ -3422,7 +3422,7 @@ muse_unslime(
     boolean by_you) /* true: if mon kills itself, hero gets credit/blame */
 {                   /* [by_you not honored if 'mon' triggers fire trap]. */
     struct obj *odummyp;
-    int otyp = obj->otyp, dmg = 0;
+    int otyp = (!Is_pseudoobj(obj) ? obj->otyp : STRANGE_OBJECT), dmg = 0;
     boolean vis = canseemon(mon), res = TRUE;
 
     if (vis)
@@ -3452,7 +3452,7 @@ muse_unslime(
                       trap->tseen ? "the" : "a");
         }
         (void) mintrap(mon, FORCETRAP);
-    } else if (otyp == STRANGE_OBJECT) {
+    } else if (otyp == STRANGE_OBJECT) { /* Is_pseudoobj */
         /* monster is using fire breath on self */
         if (vis)
             pline_mon(mon, "%s.",

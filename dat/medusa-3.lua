@@ -1,4 +1,4 @@
--- NetHack medusa medusa-3.lua	$NHDT-Date: 1781994883 2026/06/20 22:34:43 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.10 $
+-- $NHDT-Header: NetHack 5.0 medusa-3.lua 2026/06/20_22:35:38 NetHack-5.0:1.12 $
 --	Copyright (c) 1989 by Jean-Christophe Collet
 --	Copyright (c) 1990, 1991 by M. Stephenson
 -- NetHack may be freely redistributed.  See license for details.
@@ -31,6 +31,8 @@ des.map([[
 }}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}
 ]]);
 
+-- Shortcut to Mine's End
+des.ladder({x=47, y=01, dir="up", dnum = nh.dname_to_dnum("The Gnomish Mines"), dlevel = nh.find_level("minend")})
 local place = selection.new();
 -- each of these spots are inside a distinct room
 place:set(08,06);

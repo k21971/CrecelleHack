@@ -1,4 +1,4 @@
-/* NetHack 5.0  artilist.h      $NHDT-Date: 1781973076 2026/06/20 16:31:16 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.39 $ */
+/* $NHDT-Header: NetHack 5.0 artilist.h 2026/06/20_22:26:43 NetHack-5.0:1.41 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2017. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -19,7 +19,7 @@ static const char *const artifact_names[] = {
 #elif defined(DUMP_ARTI_ENUM)
 #define A(nam, typ, s1, s2, mt, atk, dfn, cry, inv, al, cl, rac, \
           gs, gv, cost, clr, mat, fuzz, bn)                            \
-    { ART_##bn, "ART_" #bn }
+    { ART_##bn, "ART_" #bn, 0 }
 #else
 /* in artifact.c, set up the actual artifact list structure;
    color field is for an artifact when it glows, not for the item itself */
@@ -226,10 +226,19 @@ static NEARDATA struct artifact artilist[] = {
       ACID(5, 0), ACID(0, 0), NO_CARY, STONEPROOF, A_NONE, NON_PM, NON_PM,
       0, 5, 3000L, NO_COLOR, METAL, FUZZED_OTYP, ACIDFALL),
 
+    /* Bleeds and flays simultaneously */
+    A("Bloodline", ORCISH_SHORT_SWORD, (SPFX_RESTR),
+      0, 0, PHYS(2, 4), NO_DFNS, NO_CARY, BLOOD_DRENCH, A_CHAOTIC, NON_PM,
+      NON_PM, 1, 3, 900L, NO_COLOR, SILVER, FIXED_OTYP, BLOODLINE),
+
     A("Chorister", FLAMBERGE, (SPFX_RESTR | SPFX_SPEAK),
       0, 0, PHYS(5, 4), NO_DFNS, NO_CARY, CHORALE, A_NONE, NON_PM,
       NON_PM, 0, 7, 3000L, NO_COLOR, DEFAULT_MAT, FIXED_OTYP, CHORISTER),
 
+    A("Durandal", TWO_HANDED_SWORD, (SPFX_RESTR),
+      0, 0, PHYS(5, 10), NO_DFNS, NO_CARY, MASS_CONFUSE, A_LAWFUL, NON_PM,
+      NON_PM, 0, 5, 2000L, NO_COLOR, DEFAULT_MAT, FIXED_OTYP, DURANDAL),
+      
     A("The Horn of the Horde", TOOLED_HORN, (SPFX_RESTR), 0, 0,
       NO_ATTK, NO_DFNS, NO_CARY, 0, A_CHAOTIC, NON_PM, NON_PM, 0, 0,
       1000L, NO_COLOR, DEFAULT_MAT, FIXED_OTYP, HORN_OF_THE_HORDE),
@@ -252,10 +261,13 @@ static NEARDATA struct artifact artilist[] = {
       0, A_NEUTRAL, NON_PM, NON_PM, 2, 3, 1000L, NO_COLOR, DEFAULT_MAT,
       FUZZED_OTYP, SYMPATHY),
 
-    A("Wrath of Sankis", PICK_AXE, (SPFX_RESTR | SPFX_DFLAGH | SPFX_DEFN),
-      0, MH_DWARF, PHYS(5, 0), FIRE(0, 0), NO_CARY, 0, A_NEUTRAL, NON_PM,
-      NON_PM, 2, 1, 200L, NO_COLOR, GOLD, FUZZED_OTYP, WRATH_OF_SANKIS),
+    A("Tesseract", JAVELIN, (SPFX_RESTR), 0, 0, PHYS(4, 4), NO_DFNS, NO_CARY,
+      0, A_NEUTRAL, NON_PM, NON_PM, 6, 0, 300L, CLR_GREEN, DEFAULT_MAT,
+      FIXED_OTYP, TESSERACT),
 
+    A("Wrath of Sankis", PICK_AXE, (SPFX_RESTR | SPFX_DFLAGH | SPFX_DEFN),
+      0, MH_DWARF, PHYS(5, 0), FIRE(0, 0), NO_CARY, 0, A_NEUTRAL, NON_PM,      
+      NON_PM, 2, 1, 200L, NO_COLOR, GOLD, FUZZED_OTYP, WRATH_OF_SANKIS),
     
 
     /*
@@ -323,7 +335,7 @@ static NEARDATA struct artifact artilist[] = {
     /* MKoT has an additional carry property if the Key is not cursed (for
        rogues) or blessed (for non-rogues):  #untrap of doors and chests
        will always find any traps and disarming those will always succeed */
-    A("The Master Key of Thievery", SKELETON_KEY,
+    A("The Master Key of Thievery", MASTER_KEY,
       (SPFX_NOGEN | SPFX_RESTR | SPFX_INTEL | SPFX_SPEAK),
       (SPFX_WARN | SPFX_TCTRL | SPFX_HPHDAM), 0, NO_ATTK, NO_DFNS, NO_CARY,
       UNTRAP, A_CHAOTIC, PM_ROGUE, NON_PM,

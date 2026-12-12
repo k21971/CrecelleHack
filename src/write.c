@@ -1,4 +1,5 @@
-/* NetHack 5.0	write.c	$NHDT-Date: 1781973075 2026/06/20 16:31:15 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.54 $ */
+/* $NHDT-Header: NetHack 5.0 write.c 2026/10/31_22:59:35 NetHack-5.0:1.57 $ */
+/* Copyright (c) Michael Allison 2024. */
 /* NetHack may be freely redistributed.  See license for details. */
 
 #include "hack.h"
@@ -37,9 +38,7 @@ cost(struct obj *otmp)
         return 12;
     case SCR_IDENTIFY:
         return 14;
-    case SCR_ENCHANT_ARMOR:
     case SCR_REMOVE_CURSE:
-    case SCR_ENCHANT_WEAPON:
     case SCR_CHARGING:
         return 16;
     case SCR_SCARE_MONSTER:
@@ -51,6 +50,9 @@ cost(struct obj *otmp)
     case SCR_TRANSMUTE_MATERIAL:
     case SCR_GENOCIDE:
         return 30;
+    case SCR_ENCHANT_ARMOR:
+    case SCR_ENCHANT_WEAPON:
+        return 1000;
     case SCR_BLANK_PAPER:
     default:
         impossible("You can't write such a weird scroll!");

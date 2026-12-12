@@ -1,4 +1,4 @@
-/* NetHack 5.0	sp_lev.h	$NHDT-Date: 1781973088 2026/06/20 16:31:28 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.62 $ */
+/* $NHDT-Header: NetHack 5.0 sp_lev.h 2026/06/20_22:26:43 NetHack-5.0:1.64 $ */
 /* Copyright (c) 1989 by Jean-Christophe Collet                   */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -163,7 +163,7 @@ typedef struct {
     short buried;
     short lit;
     short eroded, osize, locked, trapped, tknown, pknown, recharged, invis, greased, broken,
-          achievement;
+          achievement, tuner_slots;
 } object;
 
 typedef struct {

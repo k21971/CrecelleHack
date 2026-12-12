@@ -1,4 +1,4 @@
-/* NetHack 5.0	potion.c	$NHDT-Date: 1781973062 2026/06/20 16:31:02 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.288 $ */
+/* $NHDT-Header: NetHack 5.0 potion.c 2026/06/20_22:26:43 NetHack-5.0:1.290 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2013. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -50,7 +50,6 @@ staticfn void hold_potion(struct obj *, const char *, const char *,
 staticfn void poof(struct obj *);
 staticfn boolean dip_potion_explosion(struct obj *, int);
 staticfn int potion_dip(struct obj *obj, struct obj *potion);
-staticfn short mix_gem(struct obj *o1);
 
 
 #define COAT(id, nam, adj, val) { nam, adj, val }
@@ -109,6 +108,10 @@ make_confused(long xtime, boolean talk)
     if (!xtime && old) {
         if (talk)
             You_feel("less %s now.", Hallucination ? "trippy" : "confused");
+    }
+    if (xtime && !old && Race_if(PM_DWARF)) {
+        (void) handle_tip(TIP_DWARF_CONFUSION);
+        You("go berserk!");
     }
     if ((xtime && !old) || (!xtime && old))
         disp.botl = TRUE;
@@ -457,6 +460,8 @@ void
 make_dripping(long xtime, int otyp, int pm)
 {
     if (otyp == POT_BLOOD) {
+        if (!pm || pm == NON_PM)
+            pm = PM_HUMAN;
         otyp = -1 * pm;
     }
     set_itimeout(&HDripping, xtime);
@@ -755,11 +760,11 @@ peffect_hallucination(struct obj *otmp)
 staticfn void
 peffect_blood(struct obj *otmp) {
     if (is_vampire(gy.youmonst.data)
-        || (uarmh && uarmh->oprop == OPROP_SANGUINE)) {
+        || (uarmh && has_oprop(uarmh, OPROP_SANGUINE))) {
         You_feel("better.");
         healup(8 + d(4 + 2 * bcsign(otmp), 4), !otmp->cursed ? 1 : 0,
            !!otmp->blessed, !otmp->cursed);
-        if (uarmh && uarmh->oprop == OPROP_SANGUINE && !uarmh->pknown) {
+        if (uarmh && has_oprop(uarmh, OPROP_SANGUINE) && !uarmh->pknown) {
             uarmh->pknown = TRUE;
             update_inventory();
         }
@@ -824,7 +829,8 @@ peffect_water(struct obj *otmp)
                     you_unwere(FALSE);
                 set_ulycn(NON_PM); /* cure lycanthropy */
             }
-            losehp(Maybe_Half_Phys(d(2, 6)), "tonic of holy water",
+            losehp(Maybe_Adjust_Phys(d(2, 6), STRANGE_OBJECT),
+                   "tonic of holy water",
                    KILLED_BY_AN);
         } else if (otmp->cursed) {
             You_feel("quite proud of yourself.");
@@ -845,7 +851,8 @@ peffect_water(struct obj *otmp)
         } else {
             if (u.ualign.type == A_LAWFUL) {
                 pline("This burns like %s!", hliquid("acid"));
-                losehp(Maybe_Half_Phys(d(2, 6)), "tonic of unholy water",
+                losehp(Maybe_Adjust_Phys(d(2, 6), STRANGE_OBJECT),
+                       "tonic of unholy water",
                        KILLED_BY_AN);
             } else
                 You_feel("full of dread.");
@@ -1408,7 +1415,8 @@ peffect_levitation(struct obj *otmp)
 
             You("hit your %s on the %s.", body_part(HEAD),
                 ceiling(u.ux, u.uy));
-            losehp(Maybe_Half_Phys(dmg), "colliding with the ceiling",
+            losehp(Maybe_Adjust_Phys(dmg, STRANGE_OBJECT),
+                   "colliding with the ceiling",
                    KILLED_BY);
             gp.potion_nothing = 0; /* not nothing after all */
         }
@@ -1513,7 +1521,8 @@ peffect_acid(struct obj *otmp)
               otmp->blessed ? " a little" : otmp->cursed ? " a lot"
                                                          : " like acid");
         dmg = d(otmp->cursed ? 2 : 1, otmp->blessed ? 4 : 8);
-        losehp(Maybe_Half_Phys(dmg), "tonic of acid", KILLED_BY_AN);
+        losehp(Maybe_Adjust_Phys(dmg, STRANGE_OBJECT), "tonic of acid",
+               KILLED_BY_AN);
         exercise(A_CON, FALSE);
     }
     if (Stoned)
@@ -1545,7 +1554,8 @@ peffect_waste(struct obj *otmp)
         int dmg;
         dmg = d(otmp->cursed ? 1 : 2, otmp->blessed ? 8 : 4);
         pline("You're drinking toxic waste!");
-        losehp(Maybe_Half_Phys(dmg), "tonic of volatile chemicals", KILLED_BY_AN);
+        losehp(Maybe_Adjust_Phys(dmg, STRANGE_OBJECT),
+                "tonic of volatile chemicals", KILLED_BY_AN);
         exercise(A_CHA, FALSE);
     }
 }
@@ -1888,7 +1898,7 @@ has_coating(coordxy x, coordxy y, short coatflags) {
 /* add a coating to the floor */
 boolean
 add_coating(coordxy x, coordxy y, short coatflags, int pindex) {
-    if (!IS_COATABLE(levl[x][y].typ))
+    if (!coatflags || !IS_COATABLE(levl[x][y].typ))
         return FALSE;
 
     /* If in mklev we need to clear the coat info first. */
@@ -1936,7 +1946,8 @@ add_coating(coordxy x, coordxy y, short coatflags, int pindex) {
         if (pindex == PM_NIGHTCRUST)
             levl[x][y].lit = 1;
     } else if (pindex) {
-        impossible("abnormal coating-pindex combo at <%d,%d>?", x, y);
+        /* Removed for blood reasons */
+        //impossible("abnormal coating-pindex combo at <%d,%d>?", x, y);
     }
     /* Don't expose squares during mapgen*/
     if (!gi.in_mklev)
@@ -1969,7 +1980,8 @@ coateffects(coordxy x, coordxy y, struct monst *mon) {
     boolean banana_peel = svl.level.objects[x][y] && svl.level.objects[x][y]->otyp == BANANA_PEEL;
     char buf[BUFSZ];
     boolean stepper = !((is_flyer(mon->data) || is_floater(mon->data)
-                            || amorphous(mon->data) || noncorporeal(mon->data))
+                            || amorphous(mon->data) || noncorporeal(mon->data)
+                            || mon->data == &mons[PM_IRON_GOLEM])
                         || (isyou && (Levitation || Flying)));
     /* Now the actual coat effects */
     if (stepper && has_coating(x, y, COAT_SHARDS)) {
@@ -1982,7 +1994,8 @@ coateffects(coordxy x, coordxy y, struct monst *mon) {
             } else {
                 Your("%s are cut by shards of glass!", makeplural(body_part(FOOT)));
                 losehp(1, "stepping on broken glass", KILLED_BY);
-                make_dripping(rnd(20), POT_BLOOD, gy.youmonst.mnum);
+                shed_blood(gy.youmonst.data, x, y, FALSE);
+                make_bleeding(rn1(2, 3), TRUE);
                 disp.botl = TRUE;
             }
         } else {
@@ -1994,7 +2007,8 @@ coateffects(coordxy x, coordxy y, struct monst *mon) {
                 else
                     growl(mon);
                 if (mon->mhp > 1) mon->mhp--;
-                make_mdripping(mon, -1 * mon->mnum);
+                shed_blood(mon->data, x, y, FALSE);
+                make_mbleeding(mon);
             } else if (!Deaf) {
                 You_hear("a soft tinkling.");
             }
@@ -2189,13 +2203,7 @@ floor_alchemy(int x, int y, short otyp) {
     fakeobj2.otyp = levl[x][y].pindex;
     otyp = mixtype(&fakeobj1, &fakeobj2);
     /* Handle odd mixes */
-    if (fakeobj1.oclass == GEM_CLASS) {
-        if (!otyp || otyp == STRANGE_OBJECT) {
-            return otyp;
-        } else if (otyp == POT_WATER) {
-            bomb = TRUE;
-        }
-    } else if (otyp == STRANGE_OBJECT) {
+    if (otyp == STRANGE_OBJECT) {
         otmp = mkobj(POTION_CLASS, FALSE);
         otyp = otmp->otyp;
         obfree(otmp, (struct obj *) 0);
@@ -2477,11 +2485,12 @@ potionhit(struct monst *mon, struct obj *obj, int how)
         /* distance = 0; */
         pline_The("%s crashes on your %s and breaks into shards.", botlnam,
                   body_part(HEAD));
-        losehp(Maybe_Half_Phys(rnd(2)),
+        losehp(Maybe_Adjust_Phys(rnd(2), STRANGE_OBJECT),
                (how == POTHIT_OTHER_THROW) ? "propelled tonic" /* scatter */
                                            : "thrown tonic",
                KILLED_BY_AN);
-        make_dripping(rnd(12), obj->otyp, obj->corpsenm);
+        /* Disabled due to the propensity for lategame mass explosions. - K */
+        // make_dripping(rnd(12), obj->otyp, obj->corpsenm);
     } else {
         tx = mon->mx, ty = mon->my;
         /* sometimes it hits the saddle */
@@ -2556,7 +2565,8 @@ potionhit(struct monst *mon, struct obj *obj, int how)
                       obj->blessed ? " a little"
                                    : obj->cursed ? " a lot" : "");
                 dmg = d(obj->cursed ? 2 : 1, obj->blessed ? 4 : 8);
-                losehp(dmg, "tonic of acid", KILLED_BY_AN);
+                losehp(Maybe_Adjust_Phys(dmg, STRANGE_OBJECT),
+                        "tonic of acid", KILLED_BY_AN);
             }
             break;
         case POT_ALKAHEST:
@@ -2997,16 +3007,22 @@ mixtype(struct obj *o1, struct obj *o2)
         && (o2typ == POT_GAIN_LEVEL || o2typ == POT_GAIN_ENERGY
             || o2typ == POT_HEALING || o2typ == POT_EXTRA_HEALING
             || o2typ == POT_FULL_HEALING || o2typ == POT_ENLIGHTENMENT
-            || o2typ == POT_FRUIT_JUICE)) {
+            || o2typ == POT_FRUIT_JUICE || o2typ == POT_BLOOD
+            || o2typ == POT_HAZARDOUS_WASTE)) {
         /* swap o1 and o2 */
         o1typ = o2->otyp;
         o2typ = o1->otyp;
     }
 
+    /* Blood is generally unreactive */
+    if (o2->oclass == POTION_CLASS
+        && o1->otyp == POT_BLOOD)
+        return POT_BLOOD;
+
     /* Dipping anything in hazardous waste does not make it less hazardous.
        The potion has probably already exploded before this point, however. */
-    if (o1->oclass == POTION_CLASS
-        && o2->otyp == POT_HAZARDOUS_WASTE)
+    if (o2->oclass == POTION_CLASS
+        && o1->otyp == POT_HAZARDOUS_WASTE)
         return POT_HAZARDOUS_WASTE;
 
     switch (o1typ) {
@@ -3082,10 +3098,6 @@ mixtype(struct obj *o1, struct obj *o2)
         break;
     }
 
-    /* MRKR: Extra alchemical effects. */
-
-	if (o2->otyp == POT_ACID && o1->oclass == GEM_CLASS)
-	    return mix_gem(o1);
     return STRANGE_OBJECT;
 }
 
@@ -3168,7 +3180,7 @@ dodip(void)
     if (inaccessible_equipment(obj, "dip", FALSE))
         return ECMD_OK;
 
-    is_hands = (obj == &hands_obj);
+    is_hands = (obj == &pseudoobj[pseudo_hands] || Is_pseudoobj(obj));
     shortestname = (is_hands || is_plural(obj) || pair_of(obj)) ? "them"
                                                                 : "it";
     drink_ok_extra = 0;
@@ -3297,8 +3309,6 @@ dodip(void)
                     || obj->otyp == BOTTLE || obj->otyp == OIL_LAMP
                     || obj->otyp == MAGIC_LAMP || obj->otyp == LANTERN) {
                     pline("The liquid here is too thinly distributed to fill a container with.");
-                } else if (obj->oclass == GEM_CLASS) {
-                    floor_alchemy(u.ux, u.uy, obj->otyp);
                 } else {
                     pline("The liquid here is spread too thin for things to get interesting...");
                 }
@@ -3415,12 +3425,17 @@ potion_dip(struct obj *obj, struct obj *potion)
         pline("That is a potion bottle, not a Klein bottle!");
         return ECMD_OK;
     }
-    if (obj == &hands_obj) {
-        You("can't fit your %s into the mouth of the bottle!",
-            body_part(HAND));
-        return ECMD_OK;
+    if (Is_pseudoobj(obj)) {
+        if (obj == &pseudoobj[pseudo_hands]) {
+            You("can't fit your %s into the mouth of the bottle!",
+                body_part(HAND));
+            return ECMD_OK;
+        } else {
+            impossible("Unexpected non-hands pseudoobj in %s() %d", __func__,
+                       __LINE__);
+            return ECMD_TIME;
+        }
     }
-
     obj->pickup_prev = 0; /* no longer 'recently picked up' */
     potion->in_use = TRUE; /* assume it will be used up */
     if (potion->otyp == POT_WATER) {
@@ -3708,7 +3723,7 @@ potion_dip(struct obj *obj, struct obj *potion)
     }
 
     potion->in_use = FALSE; /* didn't go poof */
-    if ((obj->otyp == UNICORN_HORN || obj->oclass == GEM_CLASS)
+    if ((obj->otyp == UNICORN_HORN || obj->otyp == AMETHYST)
         && (mixture = mixtype(obj, potion)) != STRANGE_OBJECT) {
         char oldbuf[BUFSZ], newbuf[BUFSZ];
         short old_otyp = potion->otyp;
@@ -3726,28 +3741,6 @@ potion_dip(struct obj *obj, struct obj *potion)
             singlepotion = splitobj(potion, 1L);
         } else
             singlepotion = potion;
-
-        /* MRKR: Gems dissolve in acid to produce new potions */
-		if (obj->oclass == GEM_CLASS && potion->otyp == POT_ACID) {
-		    struct obj *singlegem = (obj->quan > 1L ? 
-					     splitobj(obj, 1L) : obj);
-		    singlegem->in_use = TRUE;
-		    if (potion->otyp == POT_ACID && 
-                (obj->otyp == POT_WATER
-                  || potion->cursed || !rn2(10))) {
-                    if (Hallucination && obj->otyp == DILITHIUM_CRYSTAL) {
-                        /* Thanks to Robin Johnson */
-                        pline("Warning, Captain!  The warp core has been breached!");
-                    }
-                    dip_potion_explosion(potion, rnd(10));
-                    useup(singlegem);
-                    return 1;	  
-		        }
-		    pline("%s dissolves in %s.", The(xname(singlegem)), 
-			        the(xname(singlepotion)));
-		    makeknown(POT_ACID);
-		    useup(singlegem);
-		}
 
         costly_alteration(singlepotion, COST_NUTRLZ);
         singlepotion->otyp = mixture;
@@ -3951,110 +3944,6 @@ dye_to_name(struct obj *obj) {
     return clr2colorname(ODYE(obj));
 }
 
-/* gem alchemy patch */
-staticfn short
-mix_gem(struct obj *o1)
-{
-    const char *potion_descr;
-    /* Note: you can't create smoky, milky or clear potions */
-    switch (o1->otyp) {
-        /* white */
-    case DILITHIUM_CRYSTAL:
-    case SALT_CRYSTAL:
-        /* explodes - special treatment in dodip */
-        /* here we just want to return something non-zero */
-        return POT_WATER;
-        break;
-    case DIAMOND:
-        /* won't dissolve */
-        potion_descr = NULL;
-        break;
-    case OPAL:
-        potion_descr = "cloudy";
-        break;
-        /* red */
-    case RUBY:
-        potion_descr = "ruby";
-        break;
-    case GARNET:
-        potion_descr = "pink";
-        break;
-    case JASPER:
-        potion_descr = "purple-red";
-        break;
-        /* orange */
-    case JACINTH:
-        potion_descr = "orange";
-        break;
-    case AGATE:
-        potion_descr = "swirly";
-        break;
-        /* yellow */
-    case CITRINE:
-        potion_descr = "yellow";
-        break;
-    case CHRYSOBERYL:
-        potion_descr = "golden";
-        break;
-        /* yellowish brown */
-    case AMBER:
-        potion_descr = "brown";
-        break;
-    case TOPAZ:
-        potion_descr = "murky";
-        break;
-        /* green */
-    case EMERALD:
-        potion_descr = "emerald";
-        break;
-    case TURQUOISE:
-        potion_descr = "sky blue";
-        break;
-    case AQUAMARINE:
-        potion_descr = "cyan";
-        break;
-    case JADE:
-        potion_descr = "dark green";
-        break;
-        /* blue */
-    case SAPPHIRE:
-        potion_descr = "brilliant blue";
-        break;
-        /* violet */
-    case AMETHYST:
-        potion_descr = "magenta";
-        break;
-    case FLUORITE:
-        potion_descr = "white";
-        break;
-        /* black */
-    case BLACK_OPAL:
-    case HUNK_OF_CHARCOAL:
-        potion_descr = "black";
-        break;
-    case JET:
-        potion_descr = "dark";
-        break;
-    case OBSIDIAN:
-        potion_descr = "effervescent";
-        break;
-    default:
-        potion_descr = NULL;
-    }
-    if (potion_descr) {
-        int typ;
-        /* find a potion that matches the description */
-        for (typ = POT_GAIN_ABILITY;
-            objects[typ].oc_class == POTION_CLASS;
-            typ++) {
-            if (strcmp(potion_descr, OBJ_DESCR(objects[typ])) == 0) {
-                return typ;
-            }
-        }
-    }
-    return STRANGE_OBJECT;
-}
-
 /* Return percent which a player is resistant -- 100% if from external/race/etc. */
 int
 how_resistant(int which)
@@ -4096,9 +3985,9 @@ how_resistant_core(int which, boolean id)
         if (Race_if(PM_ANACRUSIS)) {
             if (u.uroleplay.anacrusis_rt)
                 race_adjust -= ((timet_delta(getnow(), urealtime.start_timing))
-                                    / u.uroleplay.anacrusis_fade);
+                                    / ANC_VOICE_INCREMENT);
             else
-                race_adjust -= (svm.moves / u.uroleplay.anacrusis_fade);
+                race_adjust -= (svm.moves / ANC_VOICE_INCREMENT);
         }
         ret += race_adjust;
     }
@@ -4168,21 +4057,23 @@ partial_armor_resistance(int res, struct obj *obj, boolean id)
             ret -= 1;
     }
     if (obj->oprop && (id || obj->pknown)) {
-        if (obj->oprop == OPROP_BOREAL) {
+        if (has_oprop(obj, OPROP_BOREAL)) {
             if (res == COLD_RES)
                 ret += 30;
             else if (res == FIRE_RES)
                 ret -= 20;
-        } else if (obj->oprop == OPROP_BLAZING) {
+        }
+        if (has_oprop(obj, OPROP_BLAZING)) {
             if (res == FIRE_RES)
                 ret += 30;
             else if (res == COLD_RES)
                 ret -= 20;
-        } else if (obj->oprop == OPROP_CRACKLING && res == SHOCK_RES)
+        }
+        if (has_oprop(obj, OPROP_CRACKLING) && res == SHOCK_RES)
             ret += 30;
-        else if (obj->oprop == OPROP_SUBTLE && res == POISON_RES)
+        if (has_oprop(obj, OPROP_SUBTLE) && res == POISON_RES)
             ret += 30;
-        else if (obj->oprop == OPROP_ANTIMAGIC)
+        if (has_oprop(obj, OPROP_ANTIMAGIC))
             ret -= 5;
     }
     ret += OBJ_RESIST(objects[obj->otyp], res);

@@ -1,5 +1,5 @@
 /* vim:set cin ft=c sw=4 sts=4 ts=8 et ai cino=Ls\:0t0(0 : -*- mode:c;fill-column:80;tab-width:8;c-basic-offset:4;indent-tabs-mode:nil;c-file-style:"k&r" -*-*/
-/* NetHack 5.0 cursmesg.c */
+/* $NHDT-Header: NetHack 5.0 cursmesg.c 2026/11/07_00:30:42 NetHack-5.0:1.89 $ */
 /* Copyright (c) Karl Garrison, 2010. */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -127,7 +127,10 @@ curses_message_win_puts(const char *message, boolean recursed)
     }
 
     if (!recursed) {
-        strcpy(gt.toplines, message);
+        /* don't rely on every caller keeping message shorter than
+           toplines[]; message history still gets all of it */
+        (void) strncpy(gt.toplines, message, sizeof gt.toplines - 1);
+        gt.toplines[sizeof gt.toplines - 1] = '\0';
         mesg_add_line(message);
     }
 
@@ -411,9 +414,20 @@ curses_clear_unhighlight_message_window(void)
 
         for (ry = brdroffset; ry < mh; ry++) {
             for (rx = brdroffset; rx < mw; rx++) {
-                chtype cht = mvwinch(win, ry, rx);
+#ifdef CURSES_WIDE_PAIRS
+                /* PAIR_NUMBER() of a chtype is truncated to 8 bits */
+                cchar_t cc;
+                wchar_t wch[CCHARW_MAX + 1];
+                attr_t attrs;
+                short pair = 0;
 
-                mvwchgat(win, ry, rx, 1, A_NORMAL, PAIR_NUMBER(cht), NULL);
+                if (mvwin_wch(win, ry, rx, &cc) == OK)
+                    (void) getcchar(&cc, wch, &attrs, &pair, NULL);
+#else
+                short pair = PAIR_NUMBER(mvwinch(win, ry, rx));
+#endif
+
+                mvwchgat(win, ry, rx, 1, A_NORMAL, pair, NULL);
             }
         }
 
@@ -823,7 +837,10 @@ curses_message_win_getline(const char *prompt, char *answer, int buffer)
         case '\n':
             (void) strncpy(answer, p_answer, buffer);
             answer[buffer - 1] = '\0';
-            Strcpy(gt.toplines, tmpbuf);
+            /* prompt plus a full-length answer can be longer than
+               toplines[]; message history still gets all of it */
+            (void) strncpy(gt.toplines, tmpbuf, sizeof gt.toplines - 1);
+            gt.toplines[sizeof gt.toplines - 1] = '\0';
             mesg_add_line(tmpbuf);
 #if 1
             /* position at end of current line so next message will be
@@ -867,6 +884,11 @@ curses_message_win_getline(const char *prompt, char *answer, int buffer)
             }
             break;
         default:
+            /* store plain bytes only: ignore control characters (tty's
+               getlin rejects them too) and KEY_xxx codes above 0xFF, which
+               would otherwise be truncated into an unrelated byte */
+            if (ch < ' ' || ch > 0xff)
+                break;
             p_answer[len++] = ch;
             if (len >= buffer)
                 len = buffer - 1;

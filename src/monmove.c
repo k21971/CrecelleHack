@@ -1,4 +1,4 @@
-/* NetHack 5.0	monmove.c	$NHDT-Date: 1781973056 2026/06/20 16:30:56 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.284 $ */
+/* $NHDT-Header: NetHack 5.0 monmove.c 2026/06/20_22:26:43 NetHack-5.0:1.286 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Michael Allison, 2006. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -27,6 +27,7 @@ staticfn int m_balks_at_approaching(int, struct monst *, int *, int *);
 staticfn boolean stuff_prevents_passage(struct monst *);
 staticfn int vamp_shift(struct monst *, struct permonst *, boolean);
 staticfn void maybe_spin_web(struct monst *);
+staticfn boolean oprop_everyturn_effects(struct monst *, coordxy, coordxy);
 
 /* a11y: give a message when monster moved */
 staticfn void
@@ -99,7 +100,8 @@ monhaskey(
 {
     if (for_unlocking && m_carrying(mon, CREDIT_CARD))
         return TRUE;
-    return m_carrying(mon, SKELETON_KEY) || m_carrying(mon, LOCK_PICK);
+    return m_carrying(mon, SKELETON_KEY) || m_carrying(mon, LOCK_PICK)
+            || m_carrying(mon, MASTER_KEY);
 }
 
 void
@@ -335,12 +337,6 @@ mon_regen(struct monst *mon, boolean digest_meal)
         || (mon->data == &mons[PM_WATER_ELEMENTAL] 
             && IS_RAINING && exposed_to_elements(&u.uz)))
         healmon(mon, 1, 0);
-    /* special regen */
-    if ((mon->data == &mons[PM_DUST_VORTEX])
-            && IS_SUBMASKABLE(levl[mon->mx][mon->my].typ)
-            && (levl[mon->mx][mon->my].submask == SM_DIRT
-                || levl[mon->mx][mon->my].submask == SM_SAND))
-        healmon(mon, 5, 0);
     /* actual regen stuff */
     if (mon->mspec_used)
         mon->mspec_used--;
@@ -450,6 +446,7 @@ bee_eat_jelly(struct monst *mon, struct obj *obj)
         if (DEADMONSTER(mon))
             return 1; /* dead; apparently queen bees have been genocided */
         mon->mfrozen = m_delay, mon->mcanmove = 0;
+        mon->mtimed_sleep = 0;
         return 0; /* bee used its move */
     }
     return -1; /* a queen is already present; ordinary bee hasn't moved yet */
@@ -630,7 +627,7 @@ mind_blast(struct monst *mtmp)
     if (mtmp->mpeaceful
         && (!Conflict || resist_conflict(mtmp))) {
         pline("It feels quite soothing.");
-    } else if (uarmh && uarmh->oprop == OPROP_ANTIMAGIC) {
+    } else if (uarmh && has_oprop(uarmh,OPROP_ANTIMAGIC)) {
         pline("Your helmet nullifies it.");
         uarmh->pknown = 1;
         update_inventory();
@@ -713,12 +710,7 @@ m_everyturn_effect(struct monst *mtmp)
     /* Some monsters have coating interactions every turn. Coating
        interactions can lead to explosions, so they generally need
        to go here where it's safe to kill a monster. */
-    if (mtmp->data == &mons[PM_YELLOW_DRAGON] ||
-        mtmp->data == &mons[PM_BABY_YELLOW_DRAGON] ||
-        mtmp->data == &mons[PM_GIANT_SLUG] ||
-        mtmp->data == &mons[PM_ACID_BLOB] ||
-        mtmp->data == &mons[PM_GELATINOUS_CUBE] ||
-        mtmp->data == &mons[PM_OCHRE_JELLY] ||
+    if (acid_dripper(mtmp->data) ||
         (is_u && uarm && 
             (uarm->otyp == YELLOW_DRAGON_SCALES || 
                 uarm->otyp == YELLOW_DRAGON_SCALE_MAIL))) {
@@ -728,70 +720,35 @@ m_everyturn_effect(struct monst *mtmp)
         floor_spillage(x, y, POT_WATER, NON_PM);
     } else if (mtmp->data == &mons[PM_SALT_GOLEM]) {
         floor_alchemy(x, y, SALT_CRYSTAL);
+    } else if (mtmp->data == &mons[PM_IRON_GOLEM] && !(svm.moves % 7)) {
+        floor_spillage(x, y, POT_OIL, NON_PM);
     }
-    if (DEADMONSTER(mtmp))
-        return;
-    /* oprop boots do odd things */
-    if (is_u && uarmf && uarmf->oprop) {
-        switch(uarmf->oprop) {
-            case OPROP_BOREAL:
-                add_coating(x, y, COAT_FROST, 0);
-                uarmf->pknown = 1;
-                break;
-            case OPROP_BLAZING:
-                if (has_coating(x, y, COAT_GRASS)) {
-                    remove_coating(x,y, COAT_GRASS);
-                    add_coating(x, y, COAT_ASHES, 0);
-                    uarmf->pknown = 1;
-                }
-                break;
-            case OPROP_SANGUINE:
-                floor_spillage(x, y, POT_BLOOD, PM_HUMAN);
-                uarmf->pknown = 1;
-                break;
-            case OPROP_ACIDIC:
-                floor_spillage(x, y, POT_ACID, 0);
-                uarmf->pknown = 1;
-                break;
-            case OPROP_HUNGRY:
-                if (has_coating(x, y, COAT_BLOOD)) {
-                    remove_coating(x, y, COAT_BLOOD);
-                    pline("%s some blood.", Yobjnam2(uarmf, "slurp"));
-                    uarmf->pknown = 1;
-                }
-                break;
-            case OPROP_BRINY:
-                floor_spillage(x, y, POT_WATER, 0);
-                uarmf->pknown = 1;
-                break;
-            case OPROP_ANTIMAGIC:
-                remove_coating(x, y, COAT_ALL);
-                uarmf->pknown = 1;
-                break;
-            default:
-                break;
-        }
-    }
-    if (DEADMONSTER(mtmp))
+    if (!is_u && (DEADMONSTER(mtmp) || oprop_everyturn_effects(mtmp, x, y)))
         return;
     /* Drip liquids */
-    if (is_u && Dripping && !rn2(3)) {
-        if (flags.drip_messages) {
-            char dripbuf[BUFSZ];
-            potion_coating_text(dripbuf, (u.udriptype <= 0) ? POT_BLOOD : u.udriptype);
-            You("drip %s onto the %s.", dripbuf, surface(u.ux, u.uy));
+    if (is_u) {
+        if (Dripping) {
+            if (flags.drip_messages) {
+                char dripbuf[BUFSZ];
+                potion_coating_text(dripbuf, (u.udriptype <= 0) ? POT_BLOOD : u.udriptype);
+                You("drip %s onto the %s.", dripbuf, surface(u.ux, u.uy));
+            }
+            if (u.udriptype > 0)
+                floor_spillage(x, y, u.udriptype, NON_PM);
+            else
+                add_coating(x, y, COAT_BLOOD, -1 * u.udriptype);
+        } else if (is_u && uwep && is_art(uwep, ART_WRATH_OF_SANKIS) && !rn2(3)) {
+            floor_spillage(x, y, POT_BLOOD, PM_DWARF);
         }
-        if (u.udriptype > 0)
-            floor_spillage(x, y, u.udriptype, NON_PM);
-        else add_coating(x, y, COAT_BLOOD, -1 * u.udriptype);
-    } else if (is_u && uwep && is_art(uwep, ART_WRATH_OF_SANKIS) && !rn2(3)) {
-        floor_spillage(x, y, COAT_BLOOD, PM_DWARF);
-    } else if (!is_u && MON_WEP(mtmp)
-                && is_art(MON_WEP(mtmp), ART_WRATH_OF_SANKIS)  && !rn2(3)) {
-        floor_spillage(x, y, COAT_BLOOD, PM_DWARF);
-    } else if (!is_u && mtmp->mdripping) {
-        if (mtmp->mdriptype > 0) floor_spillage(x, y, mtmp->mdriptype, NON_PM);
-        else add_coating(x, y, COAT_BLOOD, -1 * mtmp->mdriptype);
+    } else if (!is_u) {
+        if (MON_WEP(mtmp) && is_art(MON_WEP(mtmp), ART_WRATH_OF_SANKIS)  && !rn2(3)) {
+        floor_spillage(x, y, POT_BLOOD, PM_DWARF);
+        } else if (mtmp->mbleeding) {
+            shed_blood(mtmp->data, x, y, FALSE);
+        } else if (mtmp->mdripping) {
+            if (mtmp->mdriptype > 0) floor_spillage(x, y, mtmp->mdriptype, NON_PM);
+            else add_coating(x, y, COAT_BLOOD, -1 * mtmp->mdriptype);
+        }
     }
 }
 
@@ -805,7 +762,6 @@ void
 m_postmove_effect(struct monst *mtmp)
 {
     boolean is_u = (mtmp == &gy.youmonst) ? TRUE : FALSE;
-    boolean vortex_growth = FALSE;
     coordxy x = is_u ? u.ux0 : mtmp->mx,
             y = is_u ? u.uy0 : mtmp->my;
 
@@ -833,35 +789,6 @@ m_postmove_effect(struct monst *mtmp)
         /* tornados suck up everything */
         remove_coating(x, y, COAT_ALL);
         wipe_engr_at(x, y, 8, FALSE);
-    } 
-    /* vortex growth */
-    if (!is_u) {
-        if (mtmp->data == &mons[PM_ICE_VORTEX]
-            && has_coating(x, y, COAT_FROST)) {
-            vortex_growth = TRUE;
-            remove_coating(x, y, COAT_FROST);
-        } else if (mtmp->data == &mons[PM_FIRE_VORTEX]
-                    && has_coating(x, y, COAT_ASHES)) {
-            vortex_growth = TRUE;
-            remove_coating(x, y, COAT_ASHES);
-        } else if (mtmp->data == &mons[PM_STEAM_VORTEX]
-                    && has_coating(x, y, COAT_POTION)
-                    && levl[x][y].pindex == POT_WATER) {
-            vortex_growth = TRUE;
-            remove_coating(x, y, COAT_POTION);
-        }
-        /* Now we actually grow. */
-        if (vortex_growth) {
-            if (canseemon(mtmp)) {
-                pline("%s absorbs nearby material!", Monnam(mtmp));
-            }
-            if (rn2(7))
-                healmon(mtmp, 10, 0);
-            else {
-                (void) grow_up(mtmp, (struct monst *) 0);
-                if (!canseemon(mtmp)) You_hear("churning air.");
-            }
-        }
     }
     /* Servants mop up gross things */
     if (is_cleaner(mtmp->data) && !is_u
@@ -936,8 +863,11 @@ dochug(struct monst *mtmp)
         mtmp->mstun = 0;
 
     /* dripping monsters stop dripping with a very large probability */
-    if (mtmp->mdripping && !rn2(6))
+    if ((mtmp->mdripping || mtmp->mbleeding)
+        && (!rn2(6) || (mtmp->mbleeding && regenerates(mtmp->data)))) {
+        mtmp->mbleeding = 0;
         mtmp->mdripping = 0;
+    }
 
     /* Some monsters teleport. Teleportation costs a turn. */
     if (mtmp->mflee && !rn2(40) && can_teleport(mdat) && !mtmp->iswiz
@@ -946,6 +876,10 @@ dochug(struct monst *mtmp)
             leppie_stash(mtmp);
         return 0;
     }
+
+    /* If a monster is bleeding, it loses hit points over time. */
+    if (mtmp->mbleeding && mtmp->mhp > 1)
+        mtmp->mhp--;
 
     /* some monsters have special abilities */
     m_respond(mtmp);
@@ -2223,6 +2157,17 @@ m_move(struct monst *mtmp, int after)
             if (m_avoid_kicked_loc(mtmp, nx, ny))
                 continue;
 
+            if (MON_AT(nx, ny) && mergeable_pms(mtmp->data, m_at(nx, ny)->data)) {
+                struct monst *mergemon = m_at(nx, ny);
+                if (mergemon->m_lev > mtmp->m_lev) {
+                    merge_monsters(mergemon, mtmp);
+                    return MMOVE_DIED;
+                } else {
+                    merge_monsters(mtmp, mergemon);
+                    return MMOVE_DONE;
+                }
+            }
+
             if (MON_AT(nx, ny) && (mfp.info[i] & ALLOW_MDISP)
                 && !(mfp.info[i] & ALLOW_M) && !better_with_displacing)
                 continue;
@@ -2617,7 +2562,7 @@ stuff_prevents_passage(struct monst *mtmp)
             && typ != STETHOSCOPE && typ != BLINDFOLD && typ != TOWEL
             && typ != PEA_WHISTLE && typ != MAGIC_WHISTLE
             && typ != MAGIC_MARKER && typ != TIN_OPENER && typ != SKELETON_KEY
-            && typ != LOCK_PICK && typ != BAG_OF_WINDS)
+            && typ != LOCK_PICK && typ != BAG_OF_WINDS && typ != MASTER_KEY)
             return TRUE;
         if (Is_container(obj) && obj->cobj)
             return TRUE;
@@ -2664,6 +2609,67 @@ vamp_shift(
         display_nhwindow(WIN_MESSAGE, FALSE);
     }
     return reslt;
+}
+
+/* Return true if user died due to this */
+staticfn boolean
+oprop_everyturn_effects(struct monst *mon, coordxy x, coordxy y)
+{
+    boolean is_u = (mon == &gy.youmonst) ? TRUE : FALSE;
+    struct obj *boots = (is_u) ? uarmf : which_armor(mon, W_ARMF);
+    boolean id_boots = FALSE;
+    
+    if (!boots || !boots->oprop)
+        return FALSE;
+    switch(boots->oprop) {
+        case OPROP_BOREAL:
+            add_coating(x, y, COAT_FROST, 0);
+            id_boots = 1;
+            break;
+        case OPROP_BLAZING:
+            if (has_coating(x, y, COAT_GRASS)) {
+                remove_coating(x,y, COAT_GRASS);
+                add_coating(x, y, COAT_ASHES, 0);
+                id_boots = 1;
+            }
+            break;
+        case OPROP_SANGUINE:
+            floor_spillage(x, y, POT_BLOOD, PM_HUMAN);
+            id_boots = 1;
+            break;
+        case OPROP_ACIDIC:
+            floor_spillage(x, y, POT_ACID, 0);
+            id_boots = 1;
+            break;
+        case OPROP_HUNGRY:
+            if (has_coating(x, y, COAT_BLOOD)) {
+                remove_coating(x, y, COAT_BLOOD);
+                if (is_u && flags.verbose)
+                    pline("%s some blood.", Yobjnam2(uarmf, "slurp"));
+                id_boots = 1;
+            }
+            break;
+        case OPROP_BRINY:
+            floor_spillage(x, y, POT_WATER, 0);
+            id_boots = 1;
+            break;
+        case OPROP_ANTIMAGIC:
+            remove_coating(x, y, COAT_ALL);
+            id_boots = 1;
+            break;
+        default:
+            break;
+    }
+    if (id_boots && (is_u || canseemon(mon))) {
+        boots->pknown = 1;
+        if (is_u)
+            update_inventory();
+    }
+    if (is_u)
+        return FALSE;
+    if (DEADMONSTER(mon))
+        return TRUE;
+    return FALSE;
 }
 
 /*monmove.c*/

@@ -1,5 +1,6 @@
-/* NetHack 5.0	insight.c	$NHDT-Date: 1781973051 2026/06/20 16:30:51 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.139 $ */
+/* $NHDT-Header: NetHack 5.0 insight.c 2026/06/20_22:26:43 NetHack-5.0:1.141 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
+/* Copyright (c) Michael Allison, 2024.                           */
 /* NetHack may be freely redistributed.  See license for details. */
 
 /*
@@ -106,6 +107,7 @@ static struct ll_achieve_msg achieve_msg [] = {
     { 0, "indirectly killed a monster with a bonfire" },
     { 0, "lost a pair of boots to honey" },
     { LL_MINORAC, "slipped on a banana peel" }, /* funny to livelog */
+    { LL_ACHIEVE, "unlocked a shortcut" },
     { 0, "" } /* keep this one at the end */
 };
 
@@ -294,7 +296,7 @@ cause_known(
             && objects[o->otyp].oc_name_known && o->dknown)
             return TRUE;
         if (o->oprop && o->pknown) {
-            if (propindx == HUNGER && o->oprop == OPROP_HUNGRY) {
+            if (propindx == HUNGER && has_oprop(o, OPROP_HUNGRY)) {
                 return TRUE;
             }
         }
@@ -768,8 +770,8 @@ background_enlightenment(int unused_mode UNUSED, int final)
         enlght_out(buf);
     }
     if (Race_if(PM_ANACRUSIS)) {
-        Sprintf(buf, "a voice fading at a rate of 1%% per %ld %s",
-                u.uroleplay.anacrusis_fade,
+        Sprintf(buf, "a voice fading at a rate of 1%% per %d %s",
+                ANC_VOICE_INCREMENT,
                 u.uroleplay.anacrusis_rt ? "seconds" : "turns");
         you_have_X(buf);
     }
@@ -1274,11 +1276,18 @@ status_enlightenment(int mode, int final)
         potion_coating_text(buf, (u.udriptype > 0) ? u.udriptype : POT_BLOOD);
         if (wizard) {
             long dripping_timeout = (HDripping & TIMEOUT);
-
             if (dripping_timeout)
                 Sprintf(eos(buf), " (%ld)", dripping_timeout);
         }
         enl_msg(You_, "are soaked ", "were soaked ", "with ", buf);
+    }
+    if (Bleeding) {
+        if (wizard) {
+            long bleeding_timeout = (HBleeding & TIMEOUT);
+            if (bleeding_timeout)
+                Sprintf(buf, " (%ld)", bleeding_timeout);
+        }
+        enl_msg(You_, "are", "were", " bleeding", buf);
     }
     if (Sleepy) {
         if (magic || cause_known(SLEEPY)) {
@@ -2359,9 +2368,9 @@ show_conduct(int final)
     }
 
     if (!u.uconduct.wishes) {
-        you_have_X("used no wishes");
+        you_have_X("attempted no wishes");
     } else {
-        Sprintf(buf, "used %ld wish%s", u.uconduct.wishes,
+        Sprintf(buf, "attempted %ld wish%s", u.uconduct.wishes,
                 (u.uconduct.wishes > 1L) ? "es" : "");
         if (u.uconduct.wisharti) {
             /* if wisharti == wishes
@@ -2382,6 +2391,11 @@ show_conduct(int final)
             Sprintf(eos(buf), "for %s)",
                     (u.uconduct.wisharti == 1L) ? "an artifact"
                                                 : "artifacts");
+            if (u.uconduct.failed_wishes) {
+                Sprintf(eos(buf), ", %ld failed wish%s",
+                        u.uconduct.failed_wishes,
+                        (u.uconduct.failed_wishes > 1L) ? "es" : "");
+            }
         }
         you_have_X(buf);
 
@@ -2589,6 +2603,12 @@ show_achievements(
             break;
         case ACH_BPEEL:
             you_have_X("slipped on a banana peel");
+            break;
+        case ACH_SHORTCUT:
+            you_have_X("opened a shortcut");
+            break;
+        case ACH_TUNEUP:
+            you_have_X("tuned an item");
             break;
         default:
             Sprintf(buf, " [Unexpected achievement #%d.]", achidx);

@@ -1,4 +1,4 @@
-/* NetHack 5.0	config.h	$NHDT-Date: 1710344316 2024/03/13 15:38:36 $  $NHDT-Branch: keni-staticfn $:$NHDT-Revision: 1.188 $ */
+/* $NHDT-Header: NetHack 5.0 config.h 2026/09/30_14:47:34 NetHack-5.0:1.212 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2016. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -96,7 +96,7 @@
 
 #ifdef QT_GRAPHICS
 #ifndef DEFAULT_WC_TILED_MAP
-#define DEFAULT_WC_TILED_MAP /* Default to tiles if users doesn't request
+#define DEFAULT_WC_TILED_MAP /* Default to tiles if user doesn't request
                               * wc_ascii_map */
 #endif
 #ifndef USE_XPM
@@ -229,7 +229,7 @@
 #define WIZARD_NAME "wizard" /* value is ignored if SYSCF is enabled */
 #endif
 
-#ifndef SYSCF
+#if !defined(SYSCF) && !defined(MAC68K)
 #define SYSCF                /* use a global configuration */
 #define SYSCF_FILE "sysconf" /* global configuration is in a file */
 #endif
@@ -680,8 +680,7 @@ typedef unsigned char uchar;
 
 #define USE_ISAAC64 /* Use cross-platform, bundled RNG */
 
-/* TEMPORARY - MAKE UNCONDITIONAL BEFORE RELEASE */
-/* undef this to check if sandbox breaks something */
+/* undef this to check if sandbox breaks something, but only for debugging! */
 #define NHL_SANDBOX
 
 #ifdef NHL_SANDBOX
@@ -727,8 +726,6 @@ typedef unsigned char uchar;
 #endif /* LIVELOGFILE */
 #endif /* LIVELOG */
 
-#if defined(DUMPLOG) || defined(DUMPHTML)
-
 #ifdef DUMPLOG
 #define DUMPLOG_CORE
 #ifndef DUMPLOG_FILE
@@ -749,16 +746,22 @@ typedef unsigned char uchar;
 #endif /* DUMPLOG */
 
 #ifdef DUMPHTML
+#ifndef DUMPLOG_CORE
+#define DUMPLOG_CORE
+#endif
 #ifndef DUMPHTML_FILE
 #define DUMPHTML_FILE        "/tmp/nethack.%n.%d.html"
 /* Placeholders as above
- * DUMPHTML_FILE is not used if SYSCF is defiined
+ * DUMPHTML_FILE is not used if SYSCF is defined
  */
-
-#endif
-
+#endif /* DUMPHTML_FILE */
 #endif /* DUMPHTML */
-#endif /* DUMPLOG || DUMPHTML */
+
+#ifdef DUMPLOG_CORE
+#ifndef DUMPLOG_MSG_COUNT
+#define DUMPLOG_MSG_COUNT   50
+#endif /* DUMPLOG_MSG_COUNT */
+#endif /* DUMPLOG_CORE */
 
 /* DUMPLOG_CORE is independent of DUMPLOG and DUMPHTML */
 #ifdef DUMPLOG_CORE

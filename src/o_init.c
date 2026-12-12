@@ -1,4 +1,4 @@
-/* NetHack 5.0	o_init.c	$NHDT-Date: 1781973060 2026/06/20 16:31:00 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.106 $ */
+/* $NHDT-Header: NetHack 5.0 o_init.c 2026/06/20_22:26:43 NetHack-5.0:1.108 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2011. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -304,6 +304,7 @@ obj_shuffle_range(
     case RING_CLASS:
     case WAND_CLASS:
     case VENOM_CLASS:
+    case TUNER_CLASS:
         /* entire class */
         *lo_p = svb.bases[ocls];
         *hi_p = svb.bases[ocls + 1] - 1;
@@ -328,7 +329,7 @@ shuffle_all(void)
     /* entire classes; obj_shuffle_range() handles their exceptions */
     static char shuffle_classes[] = {
         AMULET_CLASS, POTION_CLASS, RING_CLASS,  SCROLL_CLASS,
-        SPBOOK_CLASS, WAND_CLASS,   VENOM_CLASS,
+        SPBOOK_CLASS, WAND_CLASS,   VENOM_CLASS, TUNER_CLASS,
     };
     /* sub-class type ranges (one item from each group) */
     static short shuffle_types[] = {

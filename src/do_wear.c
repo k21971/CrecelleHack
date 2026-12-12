@@ -1,4 +1,4 @@
-/* NetHack 5.0	do_wear.c	$NHDT-Date: 1781973047 2026/06/20 16:30:47 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.212 $ */
+/* $NHDT-Header: NetHack 5.0 do_wear.c 2026/06/20_22:26:43 NetHack-5.0:1.214 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2012. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -835,62 +835,58 @@ oprop_armor_handling(struct obj *otmp, boolean puton)
     if (!otmp || !otmp->oprop)
         return;
     long mask = armcat_to_wornmask(objects[otmp->otyp].oc_armcat);
-    switch(otmp->oprop) {
-        case OPROP_SUBTLE:
-            if (puton) {
-                EStealth |= mask;
-            } else {
-                EStealth &= ~mask;
-            }
-            break;
-        case OPROP_ACIDIC:
-            if (puton){
-                EAcid_resistance |= mask;
-            } else {
-                EAcid_resistance &= !mask;
-            }
-            break;
-        case OPROP_HUNGRY:
-            if (puton) {
-                EHunger |= mask;
-            } else {
-                EHunger &= !mask;
-            }
-            break;
-        case OPROP_ANTIMAGIC:
-            if (puton) {
-                EAntimagic |= mask;
-            } else {
-                EAntimagic &= !mask;
-            }
-            break;
-        case OPROP_BRINY:
-            if (puton) {
-                if (is_helmet(otmp))
-                    EMagical_breathing |= mask;
-                else
-                    ESwimming |= mask;
-            } else {
-                if (is_helmet(otmp))
-                    ESwimming &= !mask;
-                else
-                    EMagical_breathing &= !mask;
-            }
-            break;
-        case OPROP_HEXED:
-            if (!otmp->cursed) {
-                if (Blind)
-                    pline("%s for a moment.", Tobjnam(otmp, "vibrate"));
-                else
-                    pline("%s %s for a moment.", Tobjnam(otmp, "glow"),
-                          hcolor(NH_BLACK));
-                otmp->pknown = 1;
-            }
-            curse(otmp);
-            update_inventory();
-            break;
-        default:
-            break;
+    if (has_oprop(otmp, OPROP_SUBTLE)) {
+        if (puton) {
+            EStealth |= mask;
+        } else {
+            EStealth &= ~mask;
+        }
+    }
+    if (has_oprop(otmp, OPROP_ACIDIC)) {
+        if (puton){
+            EAcid_resistance |= mask;
+        } else {
+            EAcid_resistance &= !mask;
+        }
+    }
+    if (has_oprop(otmp, OPROP_HUNGRY)) {
+        if (puton) {
+            EHunger |= mask;
+        } else {
+            EHunger &= !mask;
+        }
+    }
+    if (has_oprop(otmp, OPROP_ANTIMAGIC)) {
+        if (puton) {
+            EAntimagic |= mask;
+        } else {
+            EAntimagic &= !mask;
+        }
+    }
+    if (has_oprop(otmp, OPROP_BRINY)) {
+        if (puton) {
+            if (is_helmet(otmp))
+                EMagical_breathing |= mask;
+            else
+                ESwimming |= mask;
+        } else {
+            if (is_helmet(otmp))
+                ESwimming &= !mask;
+            else
+                EMagical_breathing &= !mask;
+        }
+    }
+    if (has_oprop(otmp, OPROP_HEXED)) {
+        if (!otmp->cursed) {
+            if (Blind)
+                pline("%s for a moment.", Tobjnam(otmp, "vibrate"));
+            else
+                pline("%s %s for a moment.", Tobjnam(otmp, "glow"),
+                        hcolor(NH_BLACK));
+            otmp->pknown = 1;
+        }
+        curse(otmp);
+        update_inventory();
     }
 }
 
@@ -2647,6 +2643,8 @@ find_ac(void)
         uac -= uright->spe;
     if (uamul && uamul->otyp == AMULET_OF_GUARDING)
         uac -= 2; /* fixed amount; main benefit is to MC */
+    if (uwep && is_defensive_weapon(uwep))
+        uac -= (2 + P_SKILL(objects[uwep->otyp].oc_skill));
 
     /* armor class from dexterity */
     if (!Prone)

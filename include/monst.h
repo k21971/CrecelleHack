@@ -1,4 +1,4 @@
-/* NetHack 5.0	monst.h	$NHDT-Date: 1781973083 2026/06/20 16:31:23 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.78 $ */
+/* $NHDT-Header: NetHack 5.0 monst.h 2026/08/23_22:51:13 NetHack-5.0:1.83 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2016. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -174,14 +174,16 @@ struct monst {
     Bitfield(mtraitor, 1);  /* mon has turned traitor */
     Bitfield(mprone, 1);    /* mon is prone after being tripped */
     Bitfield(maware, 1);    /* mon is aware of you */
-    Bitfield(mbaby, 1);     /* mon is baby */
     Bitfield(mdripping, 1); /* mon is dripping with liquid */
-    Bitfield(madvanced, 1); /* mon is advanced beyond normal means */
     Bitfield(mwandexp, 1);  /* mon has experience with wands */
-    
     Bitfield(mgenmklev, 1); /* made by the level generation */
     Bitfield(mwounded_legs, 1); /* wounded legs */
-    /* 6 spare bits */
+
+    Bitfield(mbleeding, 1); /* mon is bleeding */
+    Bitfield(mtimed_sleep, 1); /* Meaningful only while mfrozen is
+				* non-zero and mcanmove is clear */
+    Bitfield(msparebit, 1);
+    /* 5 spare bits */
 
     unsigned long mstrategy; /* for monsters with mflag3: current strategy */
 #ifdef NHSTDC
@@ -268,6 +270,8 @@ struct monst {
 
 #define engulfing_u(mon) (u.uswallow && (u.ustuck == (mon)))
 #define helpless(mon) ((mon)->msleeping || !(mon)->mcanmove)
+#define timed_sleep(mon) \
+    ((mon)->mtimed_sleep && (mon)->mfrozen && !(mon)->mcanmove)
 
 #define mon_perma_blind(mon) (!mon->mcansee && !mon->mblinded)
 

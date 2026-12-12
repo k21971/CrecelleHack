@@ -1,4 +1,4 @@
-/* NetHack 5.0	attrib.c	$NHDT-Date: 1781973041 2026/06/20 16:30:41 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.142 $ */
+/* $NHDT-Header: NetHack 5.0 attrib.c 2026/06/20_22:26:43 NetHack-5.0:1.144 $ */
 /*      Copyright 1988, 1989, 1990, 1992, M. Stephenson           */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -109,7 +109,8 @@ static const struct innate {
 
   hum_abil[] = { { 0, 0, 0, 0 } },
 
-  anc_abil[] = { { 0, 0, 0, 0 } };
+  anc_abil[] = { { 1, &HFlying, "", "" },
+                 { 0, 0, 0, 0 } };
 
 staticfn void exerper(void);
 staticfn int rnd_attr(void);
@@ -601,11 +602,11 @@ exerper(void)
    phrased as "You must have been [][0]." or "You haven't been [][1]." */
 static NEARDATA const char *const exertext[A_MAX][2] = {
     { "exercising diligently", "exercising properly" },           /* Str */
-    { 0, 0 },                                                     /* Int */
+    { "thinking hard", "keeping up with your studies" },          /* Int */
     { "very observant", "paying attention" },                     /* Wis */
     { "working on your reflexes", "working on reflexes lately" }, /* Dex */
     { "leading a healthy life-style", "watching your health" },   /* Con */
-    { 0, 0 },                                                     /* Cha */
+    { "working on your style", "maintaining your appearance" },   /* Cha */
 };
 
 void
@@ -1041,10 +1042,12 @@ adjabil(int oldlevel, int newlevel)
     case PM_KOBOLD:
         rabil = kob_abil;
         break;
+    case PM_ANACRUSIS:
+        rabil = anc_abil;
+        break;
     case PM_HUMAN:
     case PM_DWARF:
     case PM_GNOME:
-    case PM_ANACRUSIS:
     default:
         rabil = 0;
         break;

@@ -1,3 +1,149 @@
+# 1.7
+
+## Roles
+- Rogues now begin the game with a master key instead of lockpicks, allowing them
+  to access shortcuts more easily than any other role.
+- Only tourists can encounter characters from other roles as minibosses, as opposed
+  to previously in which they were considered valid minibosses for anyone.
+
+## Races
+- Dwarf
+  - Gold items and items made of precious metals (including coins) weigh less for
+    dwarves, but wood items weigh far more. This reduction is particularly intense
+    for gold.
+  - Recognize detect treasure, gold detection, and booze.
+  - Deal double damage while confused.
+- Anacrusis
+  - Unique starting text added.
+  - Clamped fading rate to 100 turns / seconds with no way to modify it.
+  - Start with flying.
+  - After 20,000 turns, voice is considered to have fully faded. Can no
+    longer talk.
+- Elf
+  - Reverted alignment penalty and vomitting for eating meat.
+  - Increase the dex cap of elves to 20.
+  - Rather than infravision, elves can see one square further in the dark.
+- Gnome
+  - Increase resizing kit charges.
+  - Generally much easier now due to the ability to pay shopkeepers for recharging,
+    making spending resizing kit charges much easier to acquire.
+  - Gnomes start with a random level 1 spellbook.
+
+## Tuner System
+- Scrolls of enchant armor and enchant weapon have been replaced by tuners.
+- Tuners are a new class of items which can be slotted into weapons and armor
+  with free tuning slots.
+- Slotting a tuner alters the item in some way, such as by changing its enchantment
+  or giving it an object property.
+- A tuner can be freely removed at any time and slotted into a different item.
+- Items with tuner slots are denoted with square brackets at the end of the item name.
+
+## Status Effects
+- Bleeding
+  - Lose 1 hp per turn and shed blood on the ground. You cannot bleed out
+    and die unless you are unlucky.
+- Dripping
+  - Replaced the wet status indicator with a bleeding status indicator.
+  - Liquids now drip on every turn.
+  - Being hit by a potion no longer makes you drip with that potion. This was causing
+    too many massive explosions in the late game and disincentivizing movement,
+    reducing fun.
+
+## Objects
+- Starting items are no longer made of wood.
+- Always display the material of an item if it would burn the player.
+- Ensure that resizing kits can be recharged.
+- All weapons now have some sort of special functionality (documented in the tutorial
+  and in weapon descriptions). The chance of this ability activating is dependent
+  upon skill level with the weapon.
+- Cleaver no longer hits peaceful monsters.
+- Harmonic boots worn by monsters now function as they would for players.
+- Hammers have a chance of "splattering" monsters, covering the environment
+  in monster blood.
+- New Object: Master key
+  - Never breaks, opens any lock.
+  - Can be used to unlock shortcuts.
+- Yendorian lockstone
+  - Can be used to unlock shortcuts.
+  - One is found in the temple to moloch.
+- New Object: Longspear
+  - Unlike a regular spear, it may hit three foes in a row.
+- New Object: Greatclub
+  - Two-handed club that deals greater damage.
+
+## Monsters
+- Shopkeepers are much more dangerous.
+  - Considered expert in weapon skills.
+  - Randomly generate with a powerful weapon.
+  - Have a wand of sleep instead of striking and hazardous waste instead of magic missile.
+- Remove advanced monsters and baby monsters.
+  - Advanced monsters were tedious to fight and uninteresting.
+  - Baby feature caused bugs and was uninteresting.
+- Removed vortex growth.
+  - No one knew this existed, it caused a bottleneck in the code, and
+    it could create unfairly difficult monsters.
+- Iron golems drip oil occasionally.
+- Monsters are able to release a wider variety of substances when dying.
+- Some monsters are able to inflict bleeding wounds.
+- Monsters killed by explosions now explode into many pieces.
+  - Known issue: does not occur with monsters exploded outside the player's turn.
+- Some monsters (currently puddings and certain vorticies) can merge with their
+  fellows.
+- Recolored dwarf zombies to account for ghasts.
+- New monsters:
+  - Added a number of monsters to allow for greater biome variations.
+    - Ghast (Z): as it appears in many other variants, but can inflict bleeding wounds.
+                 Only spawns in grassy biomes.
+    - Frost (Z): Icy zombie that has a cold-based gaze attack. Only spawns in cold biomes.
+    - Scorch (Z): Hot zombie that has a fire-based gaze attack. Only spawns in sandy biomes.
+    - Sand Spider (s).
+- Changed many biome generation frequencies for monsters in order to make biomes
+  more distinct.
+- Monster reflagging has led to minor changes to which monsters kick ashes or prefer
+  certain oprops.
+- Gnomes know all traps in the gnomish mines, and monsters flagged as devious known all traps
+  generally.
+- Removed The Blob.
+- Many new unique midbosses:
+  - Seth
+  - Alfred the Alfchemist
+  - Kroo the Kobold King
+  - Xerniax the Cursed
+  - Virgel
+
+## Dungeon
+- Shopkeeper Services
+  - From Slash'Em, but modified slightly.
+    - First, the code has been massively cleaned up. This will not result in any
+      visible changes for the player aside from some grammatical changes and
+      basic vs. premier services being selected via menu.
+    - Appraisal is not available, as it would be useless.
+- Vlad's Lair now contains a spellbook with his special spell Blood Bind, which
+  causes all blood coatings on a level to explode. It is a level 7 matter spell
+  which has a reduced cost if standing in blood.
+- There is a ladder that connects mine's end with medusa's island. It can only be
+  unlocked with a yendorian lockstone or a master key.
+- Priests in the temple to moloch now spawn hostile and asleep.
+- The oracle can now be asked for enlightenment or to locate specific dungeon levels.
+- Science labs contain potions.
+
+## New Artifacts
+- Bloodline (Silver orcish short sword)
+  - Causes bleeding and flays.
+  - Engraves in blood.
+- Durandal (Two-Handed Sword)
+  - Very high chance of shattering opponent's weapons.
+  - Invoke to confuse all monsters on the level.
+- Tessesract (Javelin)
+  - Teleports the thrower to the location it is thrown.
+
+## Balance
+- Object materials give more drastic adjustments to partial resistances.
+- Expand backstababble monsters to match xnethack: fleeing, trapped, immobilized,
+  sleeping, stunned, confused, or blinded
+- Remove finesse weapon flag.
+- Removed gem alchemy.
+
 # 1.6.1
 
 ## Objects

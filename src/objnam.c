@@ -1,4 +1,4 @@
-/* NetHack 5.0	objnam.c	$NHDT-Date: 1781973060 2026/06/20 16:31:00 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.464 $ */
+/* $NHDT-Header: NetHack 5.0 objnam.c 2026/11/02_21:05:17 NetHack-5.0:1.474 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2011. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -28,7 +28,7 @@ struct _readobjnam_data {
     int wetness, gsize;
     int osize;
     int ftype;
-    int oprop;
+    int oprop, tuning;
     int material;
     boolean zombify;
     char globbuf[BUFSZ];
@@ -66,10 +66,6 @@ struct Jitem {
     int item;
     const char *name;
 };
-
-#define OPROP(id, nam, prob, val) nam
-static const char *oprop_nams[] = { OPROP_LIST };
-#undef OPROP
 
 #define BSTRCMPI(base, ptr, str) ((ptr) < base || strcmpi((ptr), str))
 #define BSTRNCMPI(base, ptr, str, num) \
@@ -714,6 +710,7 @@ xname_flags(
             Strcpy(buf, "poisoned ");
         FALLTHROUGH;
         /*FALLTHRU*/
+    case TUNER_CLASS:
     case VENOM_CLASS:
     case TOOL_CLASS:
         if (size_matters(obj) && (!flags.implicit_medium || obj->osize != MZ_MEDIUM)){
@@ -732,7 +729,7 @@ xname_flags(
             Strcat(buf, OBJ_NAME(objects[obj->gemtype]));
             Strcat(buf, " ");
         } else if (dknown && (obj->material != objects[typ].oc_material
-                       || force_material_name(typ))) {
+                       || force_material_name(typ) || Hate_material(obj->material))) {
             Strcat(buf, MAT_NAME(obj->material));
             Strcat(buf, " ");
         }
@@ -765,7 +762,7 @@ xname_flags(
         if (obj->oprop)
             add_oprop_text(obj, pknown, buf);
         if ((obj->material != objects[typ].oc_material
-             || force_material_name(typ)) && dknown) {
+             || force_material_name(typ) || Hate_material(obj->material)) && dknown) {
             Strcat(buf, MAT_NAME(obj->material));
             Strcat(buf, " ");
         }
@@ -896,13 +893,11 @@ xname_flags(
                 if (typ == POT_WATER && bknown
                     && (obj->blessed || obj->cursed)) {
                     Strcat(buf, obj->blessed ? "holy " : "unholy ");
-                }
-                if (typ == POT_BLOOD && (obj->cknown || iflags.override_ID)
+                } else if (typ == POT_BLOOD && (obj->cknown || iflags.override_ID)
                     && ismnum(obj->corpsenm)) {
                     Strcat(buf, mons[omndx].pmnames[NEUTRAL]);
                     Strcat(buf, " ");
-                }
-                if (typ == POT_DYE && (obj->dknown || iflags.override_ID)
+                } else if (typ == POT_DYE && (obj->dknown || iflags.override_ID)
                     && has_odye(obj)) {
                     Strcat(buf, dye_to_name(obj));
                     Strcat(buf, " ");
@@ -1134,6 +1129,7 @@ minimal_xname(struct obj *obj)
     bareobj.oclass = obj->oclass;
     bareobj.osize = (flags.implicit_medium) ? MZ_MEDIUM : obj->osize;
     bareobj.oprop = obj->oprop;
+    bareobj.tuner_slots = 0;
     bareobj.pknown = obj->pknown;
     /* not observe_object, either the hero observed the object already or this
        is overriding ID and shouldn't discover the object */
@@ -1229,7 +1225,7 @@ add_oprop_text(struct obj *obj, boolean known, char *prefix)
 {
     if (!obj->oprop)
         return;
-    if (obj->oprop >= NUM_OPROPS || obj->oprop < 0) {
+    if (obj->oprop < 0) {
         impossible("Invalid oprop %d?", obj->oprop);
         Strcat(prefix, "bugged ");
         return;
@@ -1238,8 +1234,12 @@ add_oprop_text(struct obj *obj, boolean known, char *prefix)
     if (!known) {
         Strcat(prefix, "harmonic ");
     } else {
-        Strcat(prefix, oprop_nams[obj->oprop]);
-        Strcat(prefix, " ");
+        for (int i = 1; i < NUM_OPROPS; i++) {
+            if ((obj->oprop & oprops[i].bits) != 0) {
+                Strcat(prefix, OPROP_NAME(i));
+                Strcat(prefix, " ");
+            }
+        }
     }
 }
 
@@ -1490,7 +1490,8 @@ doname_base(
     if (obj->greased)
         Strcat(prefix, "greased ");
 
-    if (cknown && Has_contents(obj) && bpspaceleft > 0) {
+    if (cknown && Has_contents(obj) && bpspaceleft > 0
+        && !is_tunable(obj)) {
         /* we count the number of separate stacks, which corresponds
            to the number of inventory slots needed to be able to take
            everything out if no merges occur */
@@ -1578,8 +1579,7 @@ doname_base(
                    || obj->otyp == LANTERN || Is_candle(obj)) {
             if (Is_candle(obj)) {
                 anything timer;
-                long full_burn_time = 20L * (long) objects[obj->otyp].oc_cost,
-                     turns_left = obj->age;
+                long turns_left = obj->age;
 
                 if (obj->lamplit) {
                     timer = cg.zeroany;
@@ -1592,7 +1592,7 @@ doname_base(
                        not partly used after all) */
                     turns_left += peek_timer(BURN_OBJECT, &timer) - svm.moves;
                 }
-                if (turns_left < full_burn_time)
+                if (turns_left < candle_max_burn_time(obj))
                     Strcat(prefix, "partly used ");
             }
             if (obj->lamplit)
@@ -1624,7 +1624,9 @@ doname_base(
         }
         break;
     case FOOD_CLASS:
-        if (obj->oeaten)
+        if (obj->hunk_o_food == 1)
+            Strcat(prefix, obj->quan > 1 ? "hunks of " : "hunk of ");
+        else if (obj->oeaten)
             Strcat(prefix, "partly eaten ");
         if (obj->otyp == CORPSE || obj->otyp == SKELETON) {
             /* (quan == 1) => want corpse_xname() to supply article,
@@ -1673,6 +1675,11 @@ doname_base(
         if (obj->owornmask & (W_BALL | W_CHAIN))
             ConcatF1(bp, 0, " (%s to you)",
                      (obj->owornmask & W_BALL) ? "chained" : "attached");
+        break;
+    case TUNER_CLASS:
+        if (known) {
+            Sprintf(eos(prefix), "%+d ", obj->spe); /* sitoa(obj->spe)+" " */
+        }
         break;
     }
 
@@ -1764,6 +1771,7 @@ doname_base(
         case WAND_CLASS:
         case COIN_CLASS:
         case GEM_CLASS:
+        case TUNER_CLASS:
             Qtyp = 2; /* small, non-bow: "in quiver pouch" */
             break;
         default: /* odd things */
@@ -1810,7 +1818,7 @@ doname_base(
 
         if (price > 0L)
             record_price_quote(obj->otyp, price / obj->quan, TRUE);
-    } else if (iflags.pricequotes && !objects[obj->otyp].oc_name_known) {
+    } else if (iflags.pricequotes && !objects[obj->otyp].oc_name_known && dknown) {
         append_price_quote(bp, &bp_eos, obj->otyp);
     }
 
@@ -1821,6 +1829,12 @@ doname_base(
         (void) just_an(prefix, *tmpbuf ? tmpbuf : bp);
         /* append remainder of original prefix */
         Strcat(prefix, tmpbuf);
+    }
+
+    if (iflags.showtuning && !gm.mrg_to_wielded && obj->tuner_slots) {
+        ConcatF1(bp, 0, (obj->cobj) ? " (%d)" : " [%d]", obj->tuner_slots);
+        nhUse(bp_eos);
+        nhUse(bpspaceleft);
     }
 
     /* show weight for items (debug tourist info);
@@ -2413,8 +2427,15 @@ aobjnam(struct obj *otmp, const char *verb)
         bp = strprepend(bp, prefix);
     }
     if (verb) {
-        Strcat(bp, " ");
-        Strcat(bp, otense(otmp, verb));
+        const char *vt = otense(otmp, verb);
+        char *outbuf = nextobuf();
+
+        /* the name can fill its obuf right to the end, leaving no room
+           for the verb there; build the result in a fresh obuf instead,
+           shortening the name if necessary so that the verb fits */
+        Snprintf(outbuf, BUFSZ, "%.*s %s",
+                 (int) (BUFSZ - 2 - strlen(vt)), bp, vt);
+        bp = outbuf;
     }
     return bp;
 }
@@ -2478,16 +2499,19 @@ paydoname(struct obj *obj)
     char *p;
     unsigned save_cknown = obj->cknown;
     boolean save_invweight = iflags.invweight;
+    boolean save_tuning = iflags.showtuning;
 
     if (Has_contents(obj))
         obj->cknown = 0;
     /* avoid showing item weights to unclutter billing's pay-menu a bit */
     iflags.invweight = FALSE;
+    iflags.showtuning = FALSE;
     /* suppress invent-style price; caller will add billing-style price */
     iflags.suppress_price++;
     p = doname_base(obj, 0U);
     iflags.suppress_price--;
     iflags.invweight = save_invweight;
+    iflags.showtuning = save_tuning;
 
     if (Has_contents(obj)) {
         /* buy_container() sets no_charge for a container that has just
@@ -2568,6 +2592,25 @@ Ysimple_name2(struct obj *obj)
     *s = highc(*s);
     return s;
 }
+/* returns "[your ]xname(obj)" or "my xname(obj)" or "the xname(obj)" */
+char *
+my_your_name(struct obj *obj)
+{
+    char *s = cxname(obj);
+
+    /* leave off "your" for most of your artifacts, but prepend
+     * "your" for unique objects and "foo of bar" quest artifacts */
+    if (!carried(obj) || !obj_is_pname(obj)
+        || obj->oartifact >= ART_ORB_OF_DETECTION) {
+        char *outbuf = my_your(nextobuf(), obj);
+        int space_left = BUFSZ - 1 - Strlen(outbuf);
+
+        s = strncat(outbuf, s, space_left);
+    }
+
+    return s;
+}
+
 
     /*
      * FIXME:
@@ -3529,6 +3572,7 @@ static NEARDATA const struct o_range o_ranges[] = {
     { "venom", VENOM_CLASS, BLINDING_VENOM, ACID_VENOM },
     { "gray stone", GEM_CLASS, LUCKSTONE, FLINT },
     { "grey stone", GEM_CLASS, LUCKSTONE, FLINT },
+    { "tuner", TUNER_CLASS, BLOOD_TUNER, PURE_TUNER },
 };
 
 /* alternate spellings; if the difference is only the presence or
@@ -3548,6 +3592,7 @@ static const struct alt_spellings {
     { "iron ball", HEAVY_IRON_BALL },
     { "lantern", LANTERN },
     { "mattock", DWARVISH_MATTOCK },
+    { "amulet of flight", AMULET_OF_FLYING },
     { "amulet of poison resistance", AMULET_VERSUS_POISON },
     { "amulet of protection", AMULET_OF_GUARDING },
     { "amulet of telepathy", AMULET_OF_ESP },
@@ -3616,6 +3661,7 @@ static const struct alt_spellings {
     { "transmutation", SCR_TRANSMUTE_MATERIAL },
     { "change material", SCR_TRANSMUTE_MATERIAL },
     { "ring of implosion", RIN_PROTECTION_FROM_EXPLOSIONS },
+    { "shortcut key", MASTER_KEY },
     { (const char *) 0, 0 },
 };
 
@@ -3768,8 +3814,9 @@ wizterrainwish(struct _readobjnam_data *d)
                   (trap != MAGIC_PORTAL) ? "" : " to nowhere");
         } else {
             pline("Creation of %s failed.", an(tname));
+            return &pseudoobj[pseudo_failedterrain];
         }
-        return &hands_obj;
+        return &pseudoobj[pseudo_terrain];
     }
 
     /* furniture and terrain (use at your own risk; can clobber stairs
@@ -4101,10 +4148,9 @@ wizterrainwish(struct _readobjnam_data *d)
            while in xorn form and replacing solid stone with furniture) */
         switch_terrain();
     }
-    if (madeterrain || badterrain)
-        return &hands_obj;
-
-    return (struct obj *) 0;
+    return (madeterrain)  ? &pseudoobj[pseudo_terrain]
+           : (badterrain) ? &pseudoobj[pseudo_failedterrain]
+                          : (struct obj *) 0;
 }
 
 /* message common to several wizterrainwish() results */
@@ -4134,7 +4180,7 @@ readobjnam_init(char *bp, struct _readobjnam_data *d)
         = d->trapped = d->locked = d->unlocked = d->broken
         = d->open = d->closed = d->doorless /* wizard mode door */
         = d->looted /* wizard mode fountain/sink/throne/tree and grave */
-        = d->real = d->fake = d->oprop = d->material = 0; /* Amulet */
+        = d->real = d->fake = d->oprop = d->tuning = d->material = 0; /* Amulet */
     d->tvariety = RANDOM_TIN;
     d->mgend = -1; /* not specified, aka random */
     d->mntmp = NON_PM;
@@ -4285,6 +4331,8 @@ readobjnam_preparse(struct _readobjnam_data *d)
             d->very = 0;
         } else if (!strncmpi(d->bp, "harmonic ", l = 9)) {
             d->oprop = -1;
+        } else if (!strncmpi(d->bp, "tunable ", l = 8)){
+            d->tuning = rnd(3);
         } else if (!strncmpi(d->bp, "corroded ", l = 9)
                    || !strncmpi(d->bp, "rotted ", l = 7)) {
             d->eroded2 = 1 + d->very;
@@ -5202,8 +5250,12 @@ not_spec_material(const char *str, int material)
  * Return something wished for.  Specifying a null pointer for
  * the user request string results in a random object.  Otherwise,
  * if asking explicitly for "nothing" (or "nil") return no_wish;
- * if not an object return &hands_obj; if an error (no matching object),
- * return null.
+ * if not an object return:
+ *     &pseudoobj[pseudo_nothing] if explicit nothing;
+ *     &pseudoobj[pseudo_terrain]  if terrain;
+ *     &pseudoobj[pseudo_failedwish] if failed on wish attempt;
+ *     &pseudoobj[pseudo_failedterrain] if failed on trap attempt;
+ * if an error (no matching object), return null.
  */
 struct obj *
 readobjnam(char *bp, struct obj *no_wish)
@@ -5319,6 +5371,10 @@ readobjnam(char *bp, struct obj *no_wish)
             break;
         case MAGIC_LAMP:
             d.typ = OIL_LAMP;
+            break;
+        case SCR_ENCHANT_ARMOR:
+        case SCR_ENCHANT_WEAPON:
+            d.typ = PURE_TUNER;
             break;
         default:
             /* catch any other non-wishable objects (venom) */
@@ -5447,6 +5503,7 @@ readobjnam(char *bp, struct obj *no_wish)
     case LARGE_BOX:
     case HEAVY_IRON_BALL:
     case IRON_CHAIN:
+    case MASTER_KEY:
         break;
     case STATUE: /* otmp->cobj already done in mksobj() */
     case FIGURINE:
@@ -5701,9 +5758,10 @@ readobjnam(char *bp, struct obj *no_wish)
          || (d.otmp->oartifact && rn2(nartifact_exist()) > 1)) && !wizard) {
         artifact_exists(d.otmp, safe_oname(d.otmp), FALSE, ONAME_NO_FLAGS);
         obfree(d.otmp, (struct obj *) 0);
-        d.otmp = &hands_obj;
+        d.otmp = &pseudoobj[pseudo_failedwish];
         pline("For a moment, you feel %s in your %s, but it disappears!",
               something, makeplural(body_part(HAND)));
+        u.uconduct.failed_wishes++;
         return d.otmp;
     }
 
@@ -5719,6 +5777,7 @@ readobjnam(char *bp, struct obj *no_wish)
             consume_oeaten(d.otmp, 1);
         }
     }
+    /* oprop handling */
     if (d.oprop && (d.otmp->oclass == WEAPON_CLASS
                     || d.otmp->oclass == ARMOR_CLASS)) {
         if (wizard
@@ -5730,6 +5789,12 @@ readobjnam(char *bp, struct obj *no_wish)
             else
                 add_oprop_to_object(d.otmp, d.oprop);
         }
+    }
+    /* tuning handling */
+    if (d.tuning && is_tunable(d.otmp) && wizard) {
+        d.otmp->tuner_slots = d.tuning;
+    } else {
+        d.otmp->tuner_slots = 0;
     }
     /* material handling */
     if (d.material > 0
@@ -6093,7 +6158,7 @@ int
 lookup_oprop_by_name(char *buf, int *l)
 {
     for (int i = 1; i < NUM_OPROPS; i++) {
-        if (!strncmpi(buf, oprop_nams[i], *l = strlen(oprop_nams[i]))) {
+        if (!strncmpi(buf, OPROP_NAME(i), *l = strlen(OPROP_NAME(i)))) {
             return i;
         }
     }

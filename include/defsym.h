@@ -1,4 +1,4 @@
-/* NetHack 5.0	defsym.h $NHDT-Date: 1781973078 2026/06/20 16:31:18 $ $NHDT-Branch: NetHack-5.0 $ $NHDT-Revision: 1.27 $ */
+/* $NHDT-Header: NetHack 5.0 defsym.h 2026/06/20_22:26:43 NetHack-5.0:1.29 $ */
 /*      Copyright (c) 2016 by Pasi Kallinen              */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -76,9 +76,9 @@
 
 #elif defined(DUMP_ENUMS_PCHAR)
 /* allmain.c */
-#define PCHAR(idx, ch, sym, desc, clr) { sym, #sym },
+#define PCHAR(idx, ch, sym, desc, clr) { sym, #sym, 0 },
 #ifndef PCHAR2
-#define PCHAR2(idx, ch, sym, tilenm, desc, clr) { sym, #sym },
+#define PCHAR2(idx, ch, sym, tilenm, desc, clr) { sym, #sym, 0 },
 #endif
 #endif
 
@@ -288,11 +288,11 @@
 
 /* allmain.c */
 #elif defined(DUMP_ENUMS_MONSYMS)
-#define MONSYM(idx, ch, basename, sym, desc) { sym, #sym },
+#define MONSYM(idx, ch, basename, sym, desc) { sym, #sym, 0 },
 
 #elif defined(DUMP_ENUMS_MONSYMS_DEFCHAR)
 #define MONSYM(idx, ch, basename, sym, desc) \
-    { DEF_##basename, "DEF_" #basename },
+    { DEF_##basename, "DEF_" #basename, 0 },
 
 #endif
 
@@ -434,17 +434,17 @@
 #elif defined(DUMP_ENUMS_OBJCLASS_DEFCHARS)
 /* allmain.c */
 #define OBJCLASS(idx, ch, basename, sym, name, explain) \
-    { basename##_SYM, #basename "_SYM" },
+    { basename##_SYM, #basename "_SYM", 0 },
 
 #elif defined(DUMP_ENUMS_OBJCLASS_CLASSES)
 /* allmain.c */
 #define OBJCLASS(idx, ch, basename, sym, name, explain) \
-    { basename##_CLASS, #basename "_CLASS" },
+    { basename##_CLASS, #basename "_CLASS", 0 },
 
 #elif defined(DUMP_ENUMS_OBJCLASS_SYMS)
 /* allmain.c */
 #define OBJCLASS(idx, ch, basename, sym, name, explain) \
-    { sym , #sym },
+    { sym , #sym, 0 },
 #endif
 
 /* OBJCLASS with extra arg */
@@ -456,13 +456,13 @@
     { sname, name, explain },
 #elif defined(DUMP_ENUMS_OBJCLASS_DEFCHARS)
 #define OBJCLASS2(idx, ch, basename, sname, sym, name, explain) \
-    { sname, #sname },
+    { sname, #sname, 0 },
 #elif defined(DUMP_ENUMS_OBJCLASS_CLASSES)
 #define OBJCLASS2(idx, ch, basename, sname, sym, name, explain) \
-    { basename##_CLASS, #basename "_CLASS" },
+    { basename##_CLASS, #basename "_CLASS", 0 },
 #elif defined(DUMP_ENUMS_OBJCLASS_SYMS)
 #define OBJCLASS2(idx, ch, basename, sname, sym, name, explain) \
-    { sym , #sym },
+    { sym , #sym, 0 },
 #else
 #define OBJCLASS2(idx, ch, basename, sname, sym, name, explain) \
     OBJCLASS(idx, ch, basename, sym, name, explain)
@@ -486,7 +486,8 @@
     OBJCLASS(14,  '`', ROCK,   S_rock, "large stones", "boulder or statue")
     OBJCLASS(15,  '0', BALL,   S_ball, "iron balls", "iron ball")
     OBJCLASS(16,  '_', CHAIN,  S_chain, "junk", "piece of junk")
-    OBJCLASS(17,  '.', VENOM,  S_venom, "venoms", "splash of venom")
+    OBJCLASS(17,  '|', TUNER,  S_tuner, "tuners", "tuning fork")
+    OBJCLASS(18,  '.', VENOM,  S_venom, "venoms", "splash of venom")
 
 #undef OBJCLASS
 #undef OBJCLASS2

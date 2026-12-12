@@ -1,4 +1,4 @@
-/* NetHack 5.0	mkobj.c	$NHDT-Date: 1781973055 2026/06/20 16:30:55 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.335 $ */
+/* $NHDT-Header: NetHack 5.0 mkobj.c 2026/08/18_14:24:35 NetHack-5.0:1.338 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Derek S. Ray, 2015. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -10,6 +10,7 @@ staticfn void mkobj_erosions(struct obj *);
 staticfn void mkbox_cnts(struct obj *);
 staticfn unsigned nextoid(struct obj *, struct obj *);
 staticfn void mksobj_init(struct obj **, boolean);
+staticfn struct obj *mandatory_initializations(struct obj *);
 staticfn int item_on_ice(struct obj *);
 staticfn void shrinking_glob_gone(struct obj *);
 staticfn void obj_timer_checks(struct obj *, coordxy, coordxy, int);
@@ -37,7 +38,7 @@ struct icp {
     char iclass; /* item class */
 };
 
-#define OPROP(id, nam, prob, val) {prob, OPROP_##id}
+#define OPROP(id, nam, prob, bit) {prob, OPROP_##id}
 static const struct icp oprop_probs[] = {
     OPROP_LIST
 };
@@ -49,7 +50,8 @@ static const struct icp mkobjprobs[] = { { 10, WEAPON_CLASS },
                                          { 8, TOOL_CLASS },
                                          { 7, GEM_CLASS },
                                          { 16, POTION_CLASS },
-                                         { 16, SCROLL_CLASS },
+                                         { 12, SCROLL_CLASS },
+                                         { 4, TUNER_CLASS },
                                          { 4, SPBOOK_CLASS },
                                          { 4, WAND_CLASS },
                                          { 3, RING_CLASS },
@@ -58,11 +60,12 @@ static const struct icp mkobjprobs[] = { { 10, WEAPON_CLASS },
 static const struct icp boxiprobs[] = { { 18, GEM_CLASS },
                                         { 15, FOOD_CLASS },
                                         { 18, POTION_CLASS },
-                                        { 18, SCROLL_CLASS },
+                                        { 16, SCROLL_CLASS },
                                         { 12, SPBOOK_CLASS },
                                         { 7, COIN_CLASS },
                                         { 6, WAND_CLASS },
                                         { 5, RING_CLASS },
+                                        { 2, TUNER_CLASS },
                                         { 1, AMULET_CLASS } };
 
 static const struct icp rogueprobs[] = { { 12, WEAPON_CLASS },
@@ -75,13 +78,14 @@ static const struct icp rogueprobs[] = { { 12, WEAPON_CLASS },
 
 static const struct icp hellprobs[] = { { 20, WEAPON_CLASS },
                                         { 20, ARMOR_CLASS },
-                                        { 16, FOOD_CLASS },
+                                        { 12, FOOD_CLASS },
                                         { 12, TOOL_CLASS },
                                         { 10, GEM_CLASS },
                                         { 1, POTION_CLASS },
                                         { 1, SCROLL_CLASS },
                                         { 8, WAND_CLASS },
                                         { 8, RING_CLASS },
+                                        { 4, TUNER_CLASS },
                                         { 4, AMULET_CLASS } };
 
 static const struct oextra zerooextra = DUMMY;
@@ -306,10 +310,8 @@ mksobj_migr_to_species(
     return otmp;
 }
 
-/* mkobj(): select a type of item from a class, use mksobj() to create it;
-   result is always non-Null */
-struct obj *
-mkobj(int oclass, boolean artif)
+int
+mkobj_otyp_from_oclass(int oclass)
 {
     int tprob, i, prob;
 
@@ -338,8 +340,16 @@ mkobj(int oclass, boolean artif)
         impossible("probtype error, oclass=%d i=%d", (int) oclass, i);
         i = svb.bases[oclass];
     }
+    return i;
+}
 
-    return mksobj(i, TRUE, artif);
+/* mkobj(): select a type of item from a class using mkobj_otyp_from_oclass(),
+   use mksobj() to create it;
+   result is always non-Null */
+struct obj *
+mkobj(int oclass, boolean artif)
+{
+    return mksobj(mkobj_otyp_from_oclass(oclass), TRUE, artif);
 }
 
 staticfn void
@@ -452,33 +462,6 @@ rndmonnum_adj(int minadj, int maxadj)
         ptr = &mons[i];
     } while ((ptr->geno & excludeflags) != 0);
 
-    return i;
-}
-
-/* select a random midboss, adjusted for level difficulty */
-int
-rndmidboss(void)
-{
-    unsigned short excludeflags = (Inhell ? G_NOHELL : G_HELL) | (night() ? G_DAY : G_NIGHT);
-    int tryct = 0;
-    int i;
-    struct permonst *ptr;
-
-    while (1) {
-        i = rn1(PM_STUDENT, LOW_PM);
-        ptr = &mons[i];
-        
-        if (tryct++ > 300)
-            return NON_PM;
-        if ((ptr->geno & excludeflags) != 0)
-            continue;
-        if ((svm.mvitals[i].mvflags & G_GONE) != 0)
-            continue;
-        if ((ptr->geno & G_MIDBOSS) == 0)
-            continue;
-        if (!montoostrong(i, monmax_difficulty(level_difficulty() + 4)))
-            break;
-    }
     return i;
 }
 
@@ -972,6 +955,9 @@ mksobj_init(struct obj **obj, boolean artif)
             otmp = mk_artifact(otmp, (aligntyp) A_NONE, 99, TRUE);
             *obj = otmp;
         }
+        /* Chance of having tuner slots */
+        if (!is_multigen(otmp) && !rn2(4))
+            otmp->tuner_slots = rnd(3);
         /* Small chance of making the object harmonic. */
         if (!rn2(60)) {
             add_oprop_to_object(otmp, 0);
@@ -1089,8 +1075,7 @@ mksobj_init(struct obj **obj, boolean artif)
         case TALLOW_CANDLE:
         case WAX_CANDLE:
             otmp->spe = 1;
-            otmp->age = 20L * /* 400 or 200 */
-                        (long) objects[otmp->otyp].oc_cost;
+            otmp->age = candle_max_burn_time(otmp);
             otmp->lamplit = 0;
             otmp->quan = 1L + (long) (rn2(2) ? rn2(7) : 0);
             blessorcurse(otmp, 5);
@@ -1229,6 +1214,9 @@ mksobj_init(struct obj **obj, boolean artif)
             otmp->oerodeproof = otmp->rknown = 1;
 #endif
         }
+        /* Chance of having tuner slots */
+        if (!is_multigen(otmp) && !rn2(4))
+            otmp->tuner_slots = rnd(3);
         /* Armor has a slightly lower chance than weapons of being harmonic */
         if (!rn2(65)) {
             add_oprop_to_object(otmp, 0);
@@ -1286,6 +1274,11 @@ mksobj_init(struct obj **obj, boolean artif)
         break;
     case COIN_CLASS:
         break; /* do nothing */
+    case TUNER_CLASS:
+        blessorcurse(otmp, 10);
+        otmp->spe = max(1, rne(3));
+        otmp->spe = min(3, otmp->spe);
+        break;
     default:
         /* 3.6.3: this used to be impossible() followed by return 0
            but most callers aren't prepared to deal with Null result
@@ -1300,35 +1293,15 @@ mksobj_init(struct obj **obj, boolean artif)
         otmp->opoisoned = 1;
 }
 
-/* mksobj(): create a specific type of object; result is always non-Null */
-struct obj *
-mksobj(int otyp, boolean init, boolean artif)
+staticfn struct obj *
+mandatory_initializations(struct obj *otmp)
 {
-    struct obj *otmp;
-    char let = objects[otyp].oc_class;
-
-    otmp = newobj();
-    *otmp = cg.zeroobj;
-    otmp->age = max(svm.moves, 1L);
-    otmp->o_id = next_ident();
-    otmp->quan = 1L;
-    otmp->oclass = let;
-    otmp->otyp = otyp;
-    otmp->where = OBJ_FREE;
-    unknow_object(otmp); /* set up dknown and known: non-0 for some things */
-    otmp->corpsenm = NON_PM;
-    otmp->lua_ref_cnt = 0;
-    otmp->pickup_prev = 0;
-    otmp->osize = MZ_MEDIUM;
-    otmp->fuzzwt = 0;
-
-    if (init)
-        mksobj_init(&otmp, artif);
+    /* some things must get done (corpsenm, timers)
+       even if mksobj(,init == 0,) */
 
     /* initialize the material */
     init_obj_material(otmp);
 
-    /* some things must get done (corpsenm, timers) even if init = 0 */
     switch ((otmp->oclass == POTION_CLASS && otmp->otyp != POT_OIL
              && otmp->otyp != POT_BLOOD && otmp->otyp != POT_DYE)
                 ? POT_WATER
@@ -1407,11 +1380,39 @@ mksobj(int otyp, boolean init, boolean artif)
         fuzz_weight(otmp);
 
     /* unique objects may have an associated artifact entry */
-    if (objects[otyp].oc_unique && !otmp->oartifact) {
+    if (objects[otmp->otyp].oc_unique && !otmp->oartifact) {
         /* mk_artifact() with otmp and A_NONE will never return NULL */
         otmp = mk_artifact(otmp, (aligntyp) A_NONE, 99, FALSE);
     }
     otmp->owt = weight(otmp);
+    return otmp;
+}
+
+/* mksobj(): create a specific type of object; result is always non-Null */
+struct obj *
+mksobj(int otyp, boolean init, boolean artif)
+{
+    struct obj *otmp;
+    char let = objects[otyp].oc_class;
+
+    otmp = newobj();
+    *otmp = cg.zeroobj;
+    otmp->age = max(svm.moves, 1L);
+    otmp->o_id = next_ident();
+    otmp->quan = 1L;
+    otmp->oclass = let;
+    otmp->otyp = otyp;
+    otmp->where = OBJ_FREE;
+    unknow_object(otmp); /* set up dknown and known: non-0 for some things */
+    otmp->corpsenm = NON_PM;
+    otmp->lua_ref_cnt = 0;
+    otmp->pickup_prev = 0;
+    otmp->osize = MZ_MEDIUM;
+    otmp->fuzzwt = 0;
+
+    if (init)
+        mksobj_init(&otmp, artif);
+    otmp = mandatory_initializations(otmp);
     return otmp;
 }
 
@@ -1940,6 +1941,7 @@ bless(struct obj *otmp)
         (void) stop_timer(FIG_TRANSFORM, obj_to_any(otmp));
     if (otmp->lamplit)
         maybe_adjust_light(otmp, old_light);
+    maybe_reset_magic_key(otmp);
     return;
 }
 
@@ -1957,6 +1959,7 @@ unbless(struct obj *otmp)
         otmp->owt = weight(otmp);
     if (otmp->lamplit)
         maybe_adjust_light(otmp, old_light);
+    maybe_reset_magic_key(otmp);
 }
 
 void
@@ -1995,6 +1998,7 @@ curse(struct obj *otmp)
     }
     if (otmp->lamplit)
         maybe_adjust_light(otmp, old_light);
+    maybe_reset_magic_key(otmp);
     return;
 }
 
@@ -2014,6 +2018,7 @@ uncurse(struct obj *otmp)
         (void) stop_timer(FIG_TRANSFORM, obj_to_any(otmp));
     if (otmp->lamplit)
         maybe_adjust_light(otmp, old_light);
+    maybe_reset_magic_key(otmp);
     return;
 }
 
@@ -2109,7 +2114,8 @@ weight(struct obj *obj)
            general initialization is benignly redundant for globs] */
         return (int) obj->owt;
     }
-    if (Is_container(obj) || obj->otyp == STATUE) {
+    if (Is_container(obj) || obj->otyp == STATUE
+        || (is_tunable(obj) && obj->cobj)) {
         struct obj *contents;
         int cwt;
 
@@ -2174,7 +2180,7 @@ weight(struct obj *obj)
         return eaten_stat((int) obj->quan * wt, obj);
     } else if (obj->oclass == COIN_CLASS) {
         /* 5.0: always weigh at least 1 unit; used to yield 0 for 1..49 */
-        wt = (int) ((obj->quan + 50L) / 100L);
+        wt = (int) ((obj->quan + 50L) / (Race_if(PM_DWARF) ? 300L : 100L));
         return max(wt, 1);
     } else if (obj->otyp == HEAVY_IRON_BALL && obj->owt != 0) {
         return (int) obj->owt; /* kludge for "very" heavy iron ball */
@@ -2341,6 +2347,12 @@ mkcorpstat(
         (void) rloco(otmp);
     } else {
         otmp = mksobj_at(objtype, x, y, init, FALSE);
+    }
+    /* If gibbing the corpse, turn it into tiny chunks */
+    if (objtype == CORPSE && (corpstatflags & CORPSTAT_INSTAGIB) != 0) {
+        otmp->quan = rn1(max(2, ((ptr->cwt) / 100)), 1);
+        otmp->owt = 1;
+        otmp->hunk_o_food = 1;
     }
     /* record gender and 'historic statue' in overloaded enchantment field */
     otmp->spe = (corpstatflags & CORPSTAT_SPE_VAL);
@@ -3025,8 +3037,8 @@ dealloc_obj(struct obj *obj)
         panic("dealloc_obj with nobj");
     if (obj->cobj)
         panic("dealloc_obj with cobj");
-    if (obj == &hands_obj) {
-        impossible("dealloc_obj with hands_obj");
+    if (Is_pseudoobj(obj)) {
+        impossible("dealloc_obj with pseudoobj");
         return;
     }
 
@@ -3051,6 +3063,8 @@ dealloc_obj(struct obj *obj)
         gt.thrownobj = 0;
     if (obj == gk.kickedobj)
         gk.kickedobj = 0;
+    if (obj == gc.current_wand)
+        gc.current_wand = 0;
     if (obj == svc.context.tin.tin) {
         svc.context.tin.tin = (struct obj *) 0;
         svc.context.tin.o_id = 0;
@@ -4432,6 +4446,7 @@ material_list(struct obj *obj)
         case FROST_HORN:
         case HORN_OF_PLENTY:
         case SKELETON_KEY:
+        case MASTER_KEY:
             return horn_materials;
         case FIGURINE:
             return figurine_materials;
@@ -4453,8 +4468,9 @@ material_list(struct obj *obj)
     } else if (obj->oclass == AMULET_CLASS) {
         /* could use metal_materials too */
         return shiny_materials;
-    }
-    else if (obj->oclass == WEAPON_CLASS || obj->oclass == TOOL_CLASS
+    } else if (obj->oclass == TUNER_CLASS) {
+        return resonant_materials;
+    } else if (obj->oclass == WEAPON_CLASS || obj->oclass == TOOL_CLASS
              || obj->oclass == ARMOR_CLASS) {
         if (default_material == IRON || default_material == METAL
             || default_material == NIGHTIRON) {
@@ -4643,7 +4659,7 @@ add_oprop_to_object(struct obj *obj, int force)
     int i;
     const struct icp* props = oprop_probs;
     if (force) {
-        obj->oprop = force;
+        obj->oprop = oprops[force].bits;
     } else if (force >= NUM_OPROPS || force < 0) {
         impossible("Attempting to set invalid oprop %d?", obj->oprop);
     } else {
@@ -4654,7 +4670,7 @@ add_oprop_to_object(struct obj *obj, int force)
             i -= props->iprob;
             props++;
         }
-        obj->oprop = props->iclass;
+        obj->oprop = oprops[(int) props->iclass].bits;
     }
 }
 
@@ -4664,9 +4680,9 @@ oprop_from_permonst(struct permonst *pm)
 {
     if (is_vampire(pm))
         return OPROP_SANGUINE;
-    if (pm->mflags4 & M4_BST_ICE)
+    if (pm->geno & G_SNOW)
         return OPROP_BOREAL;
-    if (pm->mflags4 & M4_KICK_ASHES)
+    if (pm->geno & G_DESERT)
         return OPROP_BLAZING;
     if (is_roguish(pm))
         return OPROP_SUBTLE;

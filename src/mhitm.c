@@ -1,4 +1,4 @@
-/* NetHack 5.0	mhitm.c	$NHDT-Date: 1781973054 2026/06/20 16:30:54 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.269 $ */
+/* $NHDT-Header: NetHack 5.0 mhitm.c 2026/06/20_22:26:43 NetHack-5.0:1.271 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2011. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -411,6 +411,13 @@ mattackm(
                 if (gv.vis)
                     mswingsm(magr, mdef, mwep);
                 tmp += hitval(mwep, mdef);
+            }
+            if (mwep && is_parrying_weapon(mwep) && mdef->mcansee
+                && !mdef->mconf && !mdef->mfrozen
+                && !helpless(mdef) && MON_WEP(magr) && is_sword(MON_WEP(magr))
+                && !mdef->mtrapped && !mdef->mprone
+                && weapon_skill_activation(mdef, mwep)) {
+                return M_ATTK_MISS;
             }
             FALLTHROUGH;
             /*FALLTHRU*/
@@ -1237,6 +1244,7 @@ paralyze_monst(struct monst *mon, int amt)
 
     mon->mcanmove = 0;
     mon->mfrozen = amt;
+    mon->mtimed_sleep = 0;
     mon->meating = 0; /* terminate any meal-in-progress */
     mon->mstrategy &= ~STRAT_WAITFORU;
 }
@@ -1260,6 +1268,7 @@ sleep_monst(struct monst *mon, int amt, int how)
         if (amt > 0) { /* sleep for N turns */
             mon->mcanmove = 0;
             mon->mfrozen = min(amt, 127);
+            mon->mtimed_sleep = 1;
         } else { /* sleep until awakened */
             mon->msleeping = 1;
         }

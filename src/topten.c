@@ -1,4 +1,4 @@
-/* NetHack 5.0	topten.c	$NHDT-Date: 1781973070 2026/06/20 16:31:10 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.111 $ */
+/* $NHDT-Header: NetHack 5.0 topten.c 2026/06/20_22:26:43 NetHack-5.0:1.113 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2012. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -596,6 +596,12 @@ encode_extended_achievements(char *buf)
             break;
         case ACH_BPEEL:
             achievement = "banana_peel";
+            break;
+        case ACH_SHORTCUT:
+            achievement = "shortcut";
+            break;
+        case ACH_TUNEUP:
+            achievement = "tuneup";
             break;
         default:
             continue;

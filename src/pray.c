@@ -1,4 +1,4 @@
-/* NetHack 5.0	pray.c	$NHDT-Date: 1781973062 2026/06/20 16:31:02 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.253 $ */
+/* $NHDT-Header: NetHack 5.0 pray.c 2026/06/20_22:26:43 NetHack-5.0:1.255 $ */
 /* Copyright (c) Benson I. Margulies, Mike Stephenson, Steve Linhart, 1989. */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -99,6 +99,7 @@ static const char *const godvoices[] = {
 #define TROUBLE_STUNNED (-9)
 #define TROUBLE_CONFUSED (-10)
 #define TROUBLE_HALLUCINATION (-11)
+#define TROUBLE_BLEEDING (-12)
 
 
 #define ugod_is_angry() (u.ualign.record < 0)
@@ -280,6 +281,8 @@ in_trouble(void)
         return TROUBLE_CONFUSED;
     if (HHallucination & TIMEOUT)
         return TROUBLE_HALLUCINATION;
+    if (HBleeding & TIMEOUT)
+        return TROUBLE_BLEEDING;
     return 0;
 }
 
@@ -595,6 +598,9 @@ fix_worst_trouble(int trouble)
             set_bknown(otmp, 1);
         }
         uncurse(otmp);
+        break;
+    case TROUBLE_BLEEDING:
+        make_bleeding(0L, TRUE);
         break;
     }
 }
@@ -1602,13 +1608,22 @@ offer_real_amulet(struct obj *otmp, aligntyp altaralign)
         u.uevent.ascended = 1;
         adjalign(10);
         pline("An invisible choir sings, and you are bathed in radiance...");
-        godvoice(altaralign, "Mortal, thou hast done well!");
-        display_nhwindow(WIN_MESSAGE, FALSE);
-        SetVoice((struct monst *) 0, 0, 80, voice_deity);
-        verbalize(
-          "In return for thy service, I grant thee the gift of Immortality!");
-        You("ascend to the status of Demigod%s...",
-            flags.female ? "dess" : "");
+        if (!Race_if(PM_ANACRUSIS)) {
+            godvoice(altaralign, "Mortal, thou hast done well!");
+            display_nhwindow(WIN_MESSAGE, FALSE);
+            SetVoice((struct monst *) 0, 0, 80, voice_deity);
+            verbalize(
+            "In return for thy service, I grant thee the gift of Immortality!");
+            You("ascend to the status of Demigod%s...",
+                flags.female ? "dess" : "");
+        } else {
+            godvoice(altaralign, "Broken angel, thou hast done well!");
+            display_nhwindow(WIN_MESSAGE, FALSE);
+            SetVoice((struct monst *) 0, 0, 80, voice_deity);
+            verbalize(
+            "In return for thy service, I restore thy voice to thee!");
+            You("join the heavenly choir, and your heart soars. You are home.");
+        }
         done(ASCENDED);
         /*NOTREACHED*/
     }
@@ -1757,7 +1772,7 @@ sacrifice_your_race(
             pline(
             "The blood floods the altar, which vanishes in %s cloud!",
                     an(hcolor(NH_BLACK)));
-            potion_splatter(u.ux, u.uy, POT_BLOOD, gu.urace.mnum);
+            potion_splatter(u.ux, u.uy, POT_BLOOD, blood_index(&mons[otmp->corpsenm]));
             levl[u.ux][u.uy].typ = ROOM;
             levl[u.ux][u.uy].altarmask = 0;
             newsym(u.ux, u.uy);

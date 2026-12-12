@@ -1,4 +1,4 @@
--- NetHack tower tower1.lua	$NHDT-Date: 1781994889 2026/06/20 22:34:49 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.7 $
+-- $NHDT-Header: NetHack 5.0 tower1.lua 2026/06/20_22:35:38 NetHack-5.0:1.9 $
 --	Copyright (c) 1989 by Jean-Christophe Collet
 -- NetHack may be freely redistributed.  See license for details.
 --
@@ -72,5 +72,6 @@ des.object({ id = "chest", coord=niches[5],
                 des.object({ id = "tallow candle", quantity=math.random(4,8) })
              end
 });
+des.object("spellbook of blood bind", niches[math.random(1, 6)])
 -- We have to protect the tower against outside attacks
 des.non_diggable(selection.area(00,00,31,10))

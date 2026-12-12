@@ -1,4 +1,4 @@
-/* NetHack 5.0	extern.h	$NHDT-Date: 1778886716 2026/05/15 15:11:56 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.1558 $ */
+/* $NHDT-Header: NetHack 5.0 extern.h 2026/10/17_14:49:13 NetHack-5.0:1.1583 $ */
 /* Copyright (c) Steve Creps, 1988.                               */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -342,8 +342,10 @@ extern void weather_choice_menu(void);
 
 /* ### cfgfiles.c ### */
 
+#ifndef __cplusplus
 #if !defined(CROSSCOMPILE) || defined(CROSSCOMPILE_TARGET)
 extern int l_get_config_errors(lua_State *) NONNULLARG1;
+#endif
 #endif
 extern int do_write_config_file(void);
 extern boolean parse_config_line(char *) NONNULLARG1;
@@ -369,7 +371,7 @@ extern void disregard_all_config_statements(void);
 extern void heed_this_config_statement(int);
 extern void disregard_this_config_statement(int);
 extern boolean config_unmatched_ignored(void);
-extern void clear_ignore_errors_on_unmatched(void);
+extern void clear_ignore_errors_on_unmatch(void);
 extern void set_ignore_errors_on_unmatched(void);
 extern void rcfile_only_this_statement(int);
 #ifdef WIN32
@@ -712,6 +714,7 @@ extern int dowipe(void);
 extern void legs_in_no_shape(const char *, boolean) NONNULLARG1;
 extern void set_wounded_legs(long, int);
 extern void heal_legs(int);
+extern void do_idlecheckpoint(void);
 
 /* ### do_name.c ### */
 
@@ -906,6 +909,9 @@ extern boolean walk_path(coord *, coord *,
                          boolean(*)(void *, coordxy, coordxy), genericptr_t) NONNULLARG12;
 extern void handle_thrown_coatings(struct obj *, coordxy x, coordxy y) NONNULLARG1;
 extern boolean should_vanish_oprop_ammunition(struct obj *);
+extern void calc_othrow_ranges(struct obj *, enum toss_types,
+                                       const struct throw_and_return_weapon *,
+                                       boolean, int *, int *);
 
 /* ### drawing.c ### */
 
@@ -916,10 +922,12 @@ extern int def_char_is_furniture(char);
 /* ### dungeon.c ### */
 
 extern void save_dungeon(NHFILE *, boolean, boolean) NONNULLARG1;
+extern xint16 dname_to_dnum(const char *);
 extern void restore_dungeon(NHFILE *) NONNULLARG1;
 extern void insert_branch(branch *, boolean) NONNULLARG1;
 extern void init_dungeons(void);
 extern s_level *find_level(const char *) NONNULLARG1;
+extern s_level *find_level_substr(const char *) NONNULLARG1;
 extern s_level *Is_special(d_level *) NONNULLARG1;
 extern branch *Is_branchlev(d_level *) NONNULLARG1;
 extern boolean builds_up(d_level *) NONNULLARG1;
@@ -1179,6 +1187,7 @@ extern int nhclose(int);
 extern void touch_whereis(void);
 extern void delete_whereis(void);
 extern void signal_whereis(int);
+extern void ck_whereis(void);
 #endif
 #ifdef DEBUG
 extern boolean debugcore(const char *, boolean);
@@ -1186,9 +1195,6 @@ extern boolean debugcore(const char *, boolean);
 extern void reveal_paths(int);
 extern boolean read_tribute(const char *, const char *, int, char *, int,
                             unsigned);
-#ifdef EXTRAINFO_FN
-extern void mk_dgl_extrainfo(void);
-#endif
 extern boolean Death_quote(char *, int) NONNULLARG1;
 extern void livelog_add(long ll_type, const char *) NONNULLARG2;
 ATTRNORETURN extern void do_deferred_showpaths(int) NORETURN;
@@ -1510,6 +1516,7 @@ extern boolean picking_at(coordxy, coordxy);
 extern void breakchestlock(struct obj *, boolean) NONNULLARG1;
 extern void reset_pick(void);
 extern void maybe_reset_pick(struct obj *);
+extern void maybe_reset_magic_key(struct obj *) NONNULLARG1;
 extern struct obj *autokey(boolean);
 extern int pick_lock(struct obj *, coordxy, coordxy, struct obj *);
 extern boolean u_have_forceable_weapon(void);
@@ -1574,7 +1581,7 @@ extern int bagotricks(struct obj *, boolean, int *);
 extern boolean propagate(int, boolean, boolean);
 extern void summon_furies(int);
 extern void dump_mongen(void);
-extern void advance_monster(struct monst *);
+extern int rndmidboss(void);
 
 /* ### mcastu.c ### */
 
@@ -1744,10 +1751,10 @@ extern void free_omailcmd(struct obj *) NONNULLARG1;
 extern struct obj *mkobj_at(char, coordxy, coordxy, boolean);
 extern struct obj *mksobj_at(int, coordxy, coordxy, boolean, boolean);
 extern struct obj *mksobj_migr_to_species(int, unsigned, boolean, boolean);
+extern int mkobj_otyp_from_oclass(int);
 extern struct obj *mkobj(int, boolean) NONNULL;
 extern int rndmonnum_adj(int, int);
 extern int rndmonnum(void);
-extern int rndmidboss(void);
 extern boolean bogon_is_pname(char);
 extern struct obj *splitobj(struct obj *, long) NONNULLARG1;
 extern unsigned next_ident(void);
@@ -1964,6 +1971,12 @@ extern int meatpaper(struct monst *) NONNULLARG1;
 extern boolean maybe_set_terrain_effects(struct monst *,
                                          struct permonst *) NONNULLARG1;
 extern void terrain_effects(void);
+extern short blood_coat(struct permonst *) NONNULLARG1;
+extern int blood_index(struct permonst *) NONNULLARG1;
+extern void shed_blood(struct permonst *, coordxy, coordxy, boolean);
+extern void make_bleeding(long, boolean);
+extern void make_mbleeding(struct monst *) NONNULLARG1;
+extern void merge_monsters(struct monst *, struct monst *) NONNULLARG12;
 
 /* ### mondata.c ### */
 
@@ -2125,7 +2138,8 @@ extern int dosuspend(void);
 extern void nt_regularize(char *);
 extern int(*nt_kbhit)(void);
 extern void Delay(int);
-boolean get_user_home_folder(char *, size_t);
+extern boolean get_user_home_folder(char *, size_t);
+extern boolean WindowsTerminalActive(void);
 # ifdef CRASHREPORT
 struct CRctxt;
 extern struct CRctxt *ctxp;
@@ -2188,6 +2202,8 @@ extern void awaken_soldiers(struct monst *) NONNULLARG1;
 extern void do_pit(coordxy, coordxy, unsigned);
 extern int do_play_instrument(struct obj *) NONNULLARG1;
 enum instruments obj_to_instr(struct obj *) NONNULLARG1;
+
+#ifndef __cplusplus
 
 /* ### nhlsel.c ### */
 
@@ -2257,11 +2273,12 @@ extern int get_table_boolean_opt(lua_State *, const char *, int) NONNULLARG12;
 extern int get_table_option(lua_State *, const char *, const char *,
                             const char *const *) NO_NNARGS;
 /* extern int str_lines_max_width(const char *); */
-extern const char *get_lua_version(void);
 extern void nhl_pushhooked_open_table(lua_State *L) NONNULLARG1;
 extern void free_tutorial(void);
 extern void tutorial(boolean);
 #endif /* !CROSSCOMPILE || CROSSCOMPILE_TARGET */
+#endif /* not __cplusplus */
+extern const char *get_lua_version(void);
 
 #endif /* MAKEDEFS_C MDLIB_C CPPREGEX_C */
 
@@ -2292,6 +2309,10 @@ extern int set_keyhandling_via_option(void);
 extern void tty_utf8graphics_fixup(void);
 extern void tty_ibmgraphics_fixup(void);
 #endif /* ENHANCED_SYMBOLS */
+#ifdef WIN32CON
+extern const char *win32con_topl_fixup(const char *);
+#endif
+extern boolean wincon_WindowsTerminalActive(void);
 #endif /* WIN32 */
 
 /* ### o_init.c ### */
@@ -2369,6 +2390,7 @@ extern char *yname(struct obj *) NONNULL NONNULLARG1;
 extern char *Yname2(struct obj *) NONNULL NONNULLARG1;
 extern char *ysimple_name(struct obj *) NONNULL NONNULLARG1;
 extern char *Ysimple_name2(struct obj *) NONNULL NONNULLARG1;
+extern char *my_your_name(struct obj *obj) NONNULL NONNULLARG1;
 extern char *simpleonames(struct obj *) NONNULL NONNULLARG1;
 extern char *ansimpleoname(struct obj *) NONNULL NONNULLARG1;
 extern char *thesimpleoname(struct obj *) NONNULL NONNULLARG1;
@@ -2438,9 +2460,10 @@ extern void next_opt(winid, const char *) NONNULLARG2;
 extern int fruitadd(char *, struct fruit *) NONNULLARG1;
 extern boolean parsebindings(char *) NONNULLARG1;
 extern void oc_to_str(char *, char *) NONNULLARG12;
-extern void add_menu_cmd_alias(char, char);
-extern char get_menu_cmd_key(char);
-extern char map_menu_cmd(char);
+extern void add_menu_cmd_alias(char, int);
+extern char get_menu_cmd_key(int);
+extern int get_menu_key_cmd(char);
+extern void init_default_menu_keys(void);
 extern char *collect_menu_keys(char *, unsigned, boolean) NONNULLARG1;
 extern void show_menu_controls(winid, boolean);
 extern void assign_warnings(uchar *) NONNULLARG1;
@@ -2550,7 +2573,6 @@ extern void getlock(void);
 
 /* ### pickup.c ### */
 
-extern void debottle_potion(struct obj *);
 extern int collect_obj_classes(char *, struct obj *, boolean,
                                boolean(*)(struct obj *), int *) NONNULLARG5;
 extern boolean rider_corpse_revival(struct obj *, boolean) NO_NNARGS;
@@ -2591,6 +2613,9 @@ extern int dotip(void);
 extern struct autopickup_exception *check_autopickup_exceptions(struct obj *) NONNULLARG1;
 extern boolean autopick_testobj(struct obj *, boolean) NONNULLARG1;
 extern boolean u_safe_from_fatal_corpse(struct obj *obj, int) NONNULLARG1;
+extern void debottle_potion(struct obj *);
+extern int use_tuner(struct obj *, struct obj *);
+extern int dotune(void);
 
 /* ### pline.c ### */
 
@@ -2781,16 +2806,17 @@ extern void com_pager(const char *);
 extern void qt_pager(const char *);
 extern struct permonst *qt_montype(void);
 extern void deliver_splev_message(void);
+extern void free_questpager(void);
 
 /* ### random.c ### */
 
 #if defined(RANDOM) && !defined(__GO32__) /* djgpp has its own random */
-#ifndef CROSS_TO_AMIGA
+#if !defined(CROSS_TO_AMIGA) && !defined(CROSS_TO_ATARI)
 extern void srandom(unsigned);
 extern char *initstate(unsigned, char *, int);
 extern char *setstate(char *);
 extern long random(void);
-#endif /* CROSS_TO_AMIGA */
+#endif /* !CROSS_TO_AMIGA && !CROSS_TO_ATARI */
 #endif /* RANDOM */
 
 /* ### read.c ### */
@@ -2892,7 +2918,8 @@ extern void restcemetery(NHFILE *, struct cemetery **) NONNULLARG12;
 extern void trickery(char *) NO_NNARGS;
 extern void getlev(NHFILE *, int, xint8) NONNULLARG1;
 extern void grow_dungeon(void);
-extern void get_plname_from_file(NHFILE *, char *, boolean) NONNULLARG12;
+extern int get_plname_from_file(NHFILE *, char *, size_t, boolean) NONNULLARG12;
+ATTRNORETURN extern void plnabort(int) NORETURN;
 #ifdef SELECTSAVED
 extern int restore_menu(winid);
 #endif
@@ -2906,9 +2933,10 @@ void restore_gamelog(NHFILE *);
 boolean restgamestate(NHFILE *);
 void restore_msghistory(NHFILE *);
 #endif
-extern void rest_adjust_levelflags(long);
+extern void rest_adjust_levelflags(long, boolean);
 extern void moves_to_relative_time(long *);
 extern void relative_time_to_moves(long *);
+extern void bones_time_adjust(long *);
 extern boolean revision_increment(int, int, uchar *);
 
 /* ### revision.c ### */
@@ -3146,6 +3174,7 @@ extern boolean block_door(coordxy, coordxy);
 extern boolean block_entry(coordxy, coordxy);
 extern char *shk_your(char *, struct obj *) NONNULLPTRS;
 extern char *Shk_Your(char *, struct obj *) NONNULLPTRS;
+extern char *my_your(char *, struct obj *) NONNULLPTRS;
 extern void globby_bill_fixup(struct obj *, struct obj *) NONNULLARG12;
 /*extern void globby_donation(struct obj *, struct obj *); */
 extern void credit_report(struct monst *shkp, int idx,
@@ -3154,6 +3183,7 @@ extern void use_unpaid_trapobj(struct obj *, coordxy, coordxy) NONNULLARG1;
 extern void noisy_shop(struct mkroom *);
 extern void close_shops(boolean);
 extern const char *says(void);
+extern boolean shk_class_match(int, struct monst *);
 
 
 /* ### shknam.c ### */
@@ -3187,6 +3217,7 @@ extern const char *maybe_gasp(struct monst *) NONNULLARG1;
 extern const char *cry_sound(struct monst *) NONNULLARG1;
 extern int domonnoise(struct monst *) NONNULLARG1;
 extern int dotalk(void);
+extern const char *walltalkmsg(void);
 extern int tiphat(void);
 #ifdef USER_SOUNDS
 extern int add_sound_mapping(const char *) NONNULLARG1;
@@ -3217,6 +3248,7 @@ extern int doorder(void);
 
 /* ### sp_lev.c ### */
 
+#ifndef __cplusplus
 #if !defined(CROSSCOMPILE) || defined(CROSSCOMPILE_TARGET)
 extern boolean match_maptyps(xint16, xint16);
 extern void create_des_coder(void);
@@ -3256,8 +3288,9 @@ extern const char *get_trapname_bytype(int);
 extern void l_register_des(lua_State *) NONNULLARG1;
 extern int get_table_objclass(lua_State *) NONNULLARG1;
 extern int get_table_objtype(lua_State *) NONNULLARG1;
-#endif /* !CROSSCOMPILE || CROSSCOMPILE_TARGET */
 extern const char *get_mkroom_name(int) NONNULL;
+#endif /* !CROSSCOMPILE || CROSSCOMPILE_TARGET */
+#endif /* not __cplusplus */
 
 /* ### spell.c ### */
 
@@ -3280,6 +3313,7 @@ extern int spell_idx(short);
 extern char force_learn_spell(short);
 extern int num_spells(void);
 extern void skill_based_spellbook_id(void);
+extern void explode_all_blood(void);
 
 /* ### stairs.c ### */
 
@@ -3447,9 +3481,6 @@ extern void timer_sanity_check(void);
 
 /* ### topten.c ### */
 
-#ifdef RECORD_CONDUCT
-extern long encodeconduct(void);
-#endif
 extern void formatkiller(char *, unsigned, int, boolean) NONNULLARG1;
 extern int observable_depth(d_level *) NONNULLARG1;
 extern void topten(int, time_t);
@@ -3590,6 +3621,8 @@ extern void mhitm_ad_tlpt(struct monst *, struct attack *, struct monst *,
                           struct mhitm_data *) NONNULLPTRS;
 extern void mhitm_ad_tlaw(struct monst *, struct attack *, struct monst *,
                           struct mhitm_data *) NONNULLPTRS;
+extern void mhitm_ad_bled(struct monst *, struct attack *, struct monst *,
+                          struct mhitm_data *) NONNULLPTRS;
 /* gazemm() calls mhitm_ad_blnd with a NULL 4th arg */
 extern void mhitm_ad_blnd(struct monst *, struct attack *, struct monst *,
                           struct mhitm_data *) NONNULLARG123;
@@ -3676,6 +3709,8 @@ extern int flash_hits_mon(struct monst *, struct obj *) NONNULLARG12;
 extern void light_hits_gremlin(struct monst *, int) NONNULLARG1;
 extern boolean oprop_effects_pre(struct monst *, struct monst *, struct obj *) NONNULLARG12;
 extern void spread_mold(coordxy x, coordxy y, struct permonst *);
+extern boolean weapon_skill_activation(struct monst *, struct obj *) NO_NNARGS;
+extern int mon_weapon_skill(struct monst *, struct obj *) NO_NNARGS;
 
 
 /* ### unixmain.c ### */
@@ -3922,7 +3957,7 @@ extern struct obj *select_hwep(struct monst *) NONNULLARG1;
 extern void possibly_unwield(struct monst *, boolean) NONNULLARG1;
 extern int mon_wield_item(struct monst *) NONNULLARG1;
 extern void mwepgone(struct monst *) NONNULLARG1;
-extern int abon(struct obj *);
+extern int abon(void);
 extern int dbon(void);
 extern void wet_a_towel(struct obj *, int, boolean) NONNULLARG1;
 extern void dry_a_towel(struct obj *, int, boolean) NONNULLARG1;
@@ -4022,9 +4057,12 @@ extern void dump_end_screendump(void);
 extern void html_print_glyph(winid, coordxy, coordxy, const glyph_info *,
                              const glyph_info *);
 #endif
-#ifdef DUMPLOG
+#if defined(DUMPLOG) || defined(DUMPHTML) || defined(EXTRAINFO_FN)
 extern char *dump_fmtstr(const char *, char *, boolean) NONNULLPTRS;
+#endif
 extern void livelog_dump_url(unsigned int);
+#ifdef EXTRAINFO_FN
+extern void mk_dgl_extrainfo(void);
 #endif
 extern void dump_open_log(time_t);
 extern void dump_close_log(void);
@@ -4102,6 +4140,7 @@ extern int wiz_show_wmodes(void);
 extern int wiz_smell(void);
 extern int wiz_telekinesis(void);
 extern int wiz_where(void);
+extern int wiz_throwranges(void);
 extern int wiz_wish(void);
 extern void makemap_remove_mons(void);
 extern void wiz_levltyp_legend(void);

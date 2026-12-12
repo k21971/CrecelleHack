@@ -1,4 +1,4 @@
-/* NetHack 5.0	botl.c	$NHDT-Date: 1781973042 2026/06/20 16:30:42 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.286 $ */
+/* $NHDT-Header: NetHack 5.0 botl.c 2026/06/20_16:30:42 NetHack-5.0:1.289 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Michael Allison, 2006. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -725,11 +725,6 @@ static struct istat_s initblstats[MAXBLSTATS] = {
     INIT_BLSTAT("dungeon-level", "%s", ANY_STR, MAXVALWIDTH, BL_LEVELDESC),
     INIT_BLSTATP("experience", "/%s", ANY_LONG, 30, BL_EXP, BL_EXP),
     INIT_BLSTAT("condition", "%s", ANY_MASK32, 0, BL_CONDITION),
-    /* optional; once set it doesn't change unless 'showvers' option is
-       toggled or player modifies the 'versinfo' option;
-       available mostly for screenshots or someone looking over shoulder;
-       blstat[][BL_VERS] is actually an int copy of flags.versinfo (0...7) */
-    INIT_BLSTAT("version", " %s", ANY_STR, MAXVALWIDTH, BL_VERS),
     INIT_BLSTAT("time", " %s", ANY_INT, 20, BL_TOD),
     /* weapon and armor are constructed strings with no particular numeric
        equivalent */
@@ -739,6 +734,11 @@ static struct istat_s initblstats[MAXBLSTATS] = {
        isn't useful; using type 'string' allows highlighting based on text
        matching which is potentially useful */
     INIT_BLSTAT("terrain", " %s", ANY_STR, 20, BL_TERRAIN),
+    /* optional; once set it doesn't change unless 'showvers' option is
+       toggled or player modifies the 'versinfo' option;
+       available mostly for screenshots or someone looking over shoulder;
+       blstat[][BL_VERS] is actually an int copy of flags.versinfo (0...7) */
+    INIT_BLSTAT("version", " %s", ANY_STR, MAXVALWIDTH, BL_VERS),
 };
 
 #undef INIT_BLSTATP
@@ -760,13 +760,13 @@ static const struct condmap condition_aliases[] = {
                         | BL_MASK_TERMILL | BL_MASK_TETHERED
                         | BL_MASK_TRAPPED | BL_MASK_UNCONSC
                         | BL_MASK_WOUNDEDL | BL_MASK_HOLDING | BL_MASK_PRONE
-                        | BL_MASK_WET },
+                        | BL_MASK_BLEEDING },
     { "major_troubles", BL_MASK_FOODPOIS | BL_MASK_GRAB | BL_MASK_INLAVA
                         | BL_MASK_SLIME | BL_MASK_STONE | BL_MASK_STRNGL
                         | BL_MASK_TERMILL },
     { "minor_troubles", BL_MASK_BLIND | BL_MASK_CONF | BL_MASK_DEAF
                         | BL_MASK_HALLU | BL_MASK_PARLYZ | BL_MASK_SUBMERGED
-                        | BL_MASK_STUN | BL_MASK_PRONE | BL_MASK_WET },
+                        | BL_MASK_STUN | BL_MASK_PRONE | BL_MASK_BLEEDING },
     { "movement",       BL_MASK_LEV | BL_MASK_FLY | BL_MASK_RIDE | BL_MASK_HOLDING },
     { "opt_in",         BL_MASK_BAREH | BL_MASK_BUSY | BL_MASK_GLOWHANDS
                         | BL_MASK_HELD | BL_MASK_ICY | BL_MASK_PARLYZ
@@ -812,7 +812,7 @@ const struct conditions_t conditions[] = {
     { 20, BL_MASK_WOUNDEDL,  bl_woundedl,  { "WLegs",    "Leg",   "Lg"  } },
     { 20, BL_MASK_HOLDING,   bl_holding,   { "UHold",    "UHld",  "UHd" } },
     { 10, BL_MASK_PRONE,     bl_prone,     { "Prone",    "Prone", "Trp" } },
-    { 12, BL_MASK_WET,       bl_wet,       { "Wet",      "Wet",   "Wt"  } },
+    { 10, BL_MASK_BLEEDING,  bl_bleed,     { "Bleeding", "Bleed", "Bld" } },
 };
 
 /* [perhaps these should all be opt_out with default of 'in';
@@ -851,7 +851,7 @@ struct condtests_t condtests[CONDITION_COUNT] = {
     { bl_woundedl,  "woundedlegs", opt_in,  FALSE, FALSE, FALSE },
     { bl_holding,   "holding",     opt_out, TRUE, FALSE, FALSE },
     { bl_prone,     "prone",       opt_out, TRUE,  FALSE, FALSE },
-    { bl_wet,       "wet",         opt_out, TRUE,  FALSE, FALSE },
+    { bl_bleed,     "bleeding",    opt_out, TRUE, FALSE, FALSE },
 };
 /* condition indexing */
 int cond_idx[CONDITION_COUNT] = { 0 };
@@ -1217,7 +1217,7 @@ bot_via_windowport(void)
     condtests[bl_stun].test      = (Stunned) ? TRUE : FALSE;
     condtests[bl_submerged].test = (Underwater) ? TRUE : FALSE;
     condtests[bl_prone].test     = (Prone) ? TRUE : FALSE;
-    condtests[bl_wet].test       = (Dripping) ? TRUE : FALSE;
+    condtests[bl_bleed].test     = (Bleeding) ? TRUE : FALSE;
     test_if_enabled(bl_elf_iron) = (FALSE);
     test_if_enabled(bl_bareh)    = (!uarmg && !uwep);
     test_if_enabled(bl_icy)      = (levl[u.ux][u.uy].typ == ICE);
@@ -2630,13 +2630,18 @@ boolean
 parse_status_hl1(char *op, boolean from_configfile)
 {
 #define MAX_THRESH 21
-    char hsbuf[MAX_THRESH][QBUFSZ];
+    /* one extra row that is never written and so always empty:
+       parse_status_hl2() and parse_condition() walk s[] until an empty
+       field and also look one past the current one, so a line that fills
+       all MAX_THRESH fields must still be followed by an empty row, or they
+       read -- and Strcpy() into a BUFSZ stack buffer -- past the array */
+    char hsbuf[MAX_THRESH + 1][QBUFSZ];
     boolean rslt, badopt = FALSE;
     int i, fldnum, ccount = 0;
     char c;
 
     fldnum = 0;
-    for (i = 0; i < MAX_THRESH; ++i) {
+    for (i = 0; i <= MAX_THRESH; ++i) {
         hsbuf[i][0] = '\0';
     }
     while (*op && fldnum < MAX_THRESH && ccount < (QBUFSZ - 2)) {
@@ -2656,7 +2661,7 @@ parse_status_hl1(char *op, boolean from_configfile)
                     break;
                 }
             }
-            for (i = 0; i < MAX_THRESH; ++i) {
+            for (i = 0; i <= MAX_THRESH; ++i) {
                 hsbuf[i][0] = '\0';
             }
             fldnum = 0;
@@ -4285,7 +4290,9 @@ status_hilite_menu_add(int origfld)
  choose_color:
     clr = query_color(colorqry, NO_COLOR);
     if (clr == -1) {
-        if (behavior != BL_TH_ALWAYS_HILITE)
+        if (behavior == BL_TH_VAL_PERCENTAGE
+            || behavior == BL_TH_VAL_ABSOLUTE
+            || (behavior == BL_TH_UPDOWN && initblstats[fld].anytype != ANY_STR))
             goto choose_value;
         else
             goto choose_behavior;
@@ -4453,7 +4460,7 @@ status_hilite_menu_fld(int fld)
         any = cg.zeroany;
         any.a_int = -1;
         add_menu(tmpwin, &nul_glyphinfo, &any, 'X', 0, ATR_NONE, clr,
-                 "Remove selected hilites", MENU_ITEMFLAGS_NONE);
+                 "Remove selected hilites", MENU_ITEMFLAGS_SKIPINVERT);
     }
 
 #ifndef SCORE_ON_BOTL
@@ -4469,7 +4476,7 @@ status_hilite_menu_fld(int fld)
         any = cg.zeroany;
         any.a_int = -2;
         add_menu(tmpwin, &nul_glyphinfo, &any, 'Z', 0, ATR_NONE,
-                 clr, "Add new hilites", MENU_ITEMFLAGS_NONE);
+                 clr, "Add new hilites", MENU_ITEMFLAGS_SKIPINVERT);
     }
 
     Sprintf(buf, "Current %s hilites:", initblstats[fld].fldname);

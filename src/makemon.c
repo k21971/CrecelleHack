@@ -1,4 +1,4 @@
-/* NetHack 5.0	makemon.c	$NHDT-Date: 1781973053 2026/06/20 16:30:53 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.277 $ */
+/* $NHDT-Header: NetHack 5.0 makemon.c 2026/06/26_16:30:36 NetHack-5.0:1.282 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2012. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -11,7 +11,6 @@
 #define quest_mon_represents_role(mptr, role_pm) \
     (mptr->mlet == S_HUMAN && Role_if(role_pm)   \
      && (mptr->msound == MS_LEADER || mptr->msound == MS_NEMESIS))
-#define MIDBOSS_CHANCE 25
 
 staticfn boolean uncommon(int);
 staticfn int align_shift(struct permonst *);
@@ -100,7 +99,7 @@ m_get_squadmon(struct permonst *pm) {
     } else if (mm == PM_RAT_RULER) {
         return rn2(2) ? &mons[PM_GIANT_RAT] : &mons[PM_RABID_RAT];
     } else if (mm == PM_DUDLEY) {
-        return rndmonst();
+        return &mons[PM_DOG];
     }
     return mkclass(pm->mlet, 0);
 }
@@ -490,6 +489,16 @@ m_initweap(struct monst *mtmp)
                 otmp->spe = 5;
                 (void) mpickobj(mtmp, otmp);
                 break;
+            case PM_HELLSTRIDER_VIRGIL:
+                otmp = mksobj(KATANA, FALSE, FALSE);
+                otmp->spe = 5;
+                (void) mpickobj(mtmp, otmp);
+                m_initthrow(mtmp, DAGGER, 30);
+                break;
+            case PM_DUDLEY:
+                w1 = rnd_class(SPEAR, BULLWHIP);
+                (void) mongets(mtmp, w1);
+                break;
             }
         }
         break;
@@ -605,6 +614,10 @@ m_initweap(struct monst *mtmp)
             } else {
                 (void) mongets(mtmp, !rn2(3) ? PICK_AXE : DAGGER);
             }
+        } else if (ptr == &mons[PM_SETH]) {
+            mongets(mtmp, HALBERD);
+            mongets(mtmp, TWO_HANDED_SWORD);
+            mongets(mtmp, ARCHAIC_PLATE_MAIL);
         }
         break;
     case S_KOP:
@@ -705,7 +718,7 @@ m_initweap(struct monst *mtmp)
     case S_LIZARD:
         if (mm == PM_SALAMANDER)
             (void) mongets(mtmp,
-                           (rn2(7) ? SPEAR : rn2(3) ? TRIDENT : STILETTO));
+                           (rn2(7) ? LONGSPEAR : rn2(3) ? TRIDENT : STILETTO));
         break;
     case S_DEMON:
         switch (mm) {
@@ -757,20 +770,23 @@ m_initweap(struct monst *mtmp)
             }
             break;
         case 3:
-            (void) mongets(mtmp, rnd_class(BOW, YUMI));
+            w1 = rnd_class(BOW, YUMI);
+            (void) mongets(mtmp, w1);
             m_initthrow(mtmp, ARROW, 12);
             break;
         case 4:
-            if (strongmonst(ptr))
-                (void) mongets(mtmp, rnd_class(AXE, BULLWHIP));
-            else
+            if (strongmonst(ptr)) {
+                w1 = rnd_class(SHORT_SWORD, LONG_SWORD);
+                (void) mongets(mtmp, w1);
+            } else
                 m_initthrow(mtmp, (svl.level.flags.temperature == -1)
                                     ? ICICLE : DAGGER, 3);
             break;
         case 5:
-            if (strongmonst(ptr))
-                (void) mongets(mtmp, rnd_class(PARTISAN, BEC_DE_CORBIN));
-            else
+            if (strongmonst(ptr)) {
+                w1 = rnd_class(PARTISAN, BEC_DE_CORBIN);
+                (void) mongets(mtmp, w1);
+            } else
                 (void) mongets(mtmp, AKLYS);
             break;
         default:
@@ -800,7 +816,7 @@ mkmonmoney(struct monst *mtmp, long amount)
 staticfn void
 m_initinv(struct monst *mtmp)
 {
-    int cnt;
+    int cnt, otyp;
     struct obj *otmp;
     struct permonst *ptr = mtmp->data;
 
@@ -914,11 +930,13 @@ m_initinv(struct monst *mtmp)
                     (void) mongets(mtmp, BUGLE);
             }
         } else if (ptr == &mons[PM_SHOPKEEPER]) {
+            otyp = rnd_class(SPEAR, BULLWHIP);
+            (void) mongets(mtmp, otyp);
             (void) mongets(mtmp, SKELETON_KEY);
             switch (rn2(4)) {
             /* MAJOR fall through ... */
             case 0:
-                (void) mongets(mtmp, WAN_MAGIC_MISSILE);
+                (void) mongets(mtmp, POT_HAZARDOUS_WASTE);
                 FALLTHROUGH;
                 /*FALLTHRU*/
             case 1:
@@ -930,7 +948,7 @@ m_initinv(struct monst *mtmp)
                 FALLTHROUGH;
                 /*FALLTHRU*/
             case 3:
-                (void) mongets(mtmp, rn2(3) ? WAN_STRIKING : WAN_AQUA_BOLT);
+                (void) mongets(mtmp, WAN_SLEEP);
             }
         } else if (ptr->msound == MS_PRIEST
                    || quest_mon_represents_role(ptr, PM_CLERIC)) {
@@ -1019,6 +1037,12 @@ m_initinv(struct monst *mtmp)
                 otmp->owt = weight(otmp);
             }
             (void) mpickobj(mtmp, otmp);
+        } else if (ptr == &mons[PM_ALFRED_THE_ALFCHEMIST]) {
+            (void) mongets(mtmp, POT_ALKAHEST);
+            (void) mongets(mtmp, POT_ACID);
+            (void) mongets(mtmp, POT_CONFUSION);
+            (void) mongets(mtmp, POT_PARALYSIS);
+            (void) mongets(mtmp, SCALPEL);
         }
         break;
     case S_LEPRECHAUN:
@@ -1139,6 +1163,10 @@ clone_mon(
     m2->isgd = 0;
     m2->ispriest = 0;
     /* ms->isminion handled below */
+
+    /* mspec_used used for tracking monster merging */
+    mon->mspec_used = d(3, 3);
+    m2->mspec_used = mon->mspec_used;
 
     /* clone shouldn't be reluctant to move on spots 'parent' just moved on */
     mon_track_clear(m2);
@@ -1263,7 +1291,7 @@ monhp_per_lvl(struct monst *mon)
     int hp = rnd(hd_size(ptr)); /* default is d8 */
 
     /* like newmonhp, but home elementals are ignored, riders use normal d8 */
-    if (is_golem(ptr) || ptr == &mons[PM_BLOB]) {
+    if (is_golem(ptr)) {
         /* draining usually won't be applicable for these critters */
         hp = golemhp(monsndx(ptr)) / (int) ptr->mlevel;
     } else if (ptr->mlevel > 49) {
@@ -1443,7 +1471,7 @@ makemon(
             allow_minvent = ((mmflags & NO_MINVENT) == 0),
             countbirth = ((mmflags & MM_NOCOUNTBIRTH) == 0),
             allowtail = ((mmflags & MM_NOTAIL) == 0),
-            allowadvance = ((mmflags & MM_EDOG) == 0);
+            midboss;
     mmflags_nht gpflags = (((mmflags & MM_IGNOREWATER) ? MM_IGNOREWATER : 0)
                            | GP_CHECKSCARY | GP_AVOID_MONPOS);
 
@@ -1543,10 +1571,6 @@ makemon(
 
     /* set up level and hit points */
     newmonhp(mtmp, mndx);
-
-    /* advance the monster, maybe? */
-    if (allowadvance && advanceable(ptr) && !rn2(38))
-        advance_monster(mtmp);
 
     femaleok = (!is_male(ptr) && !is_neuter(ptr));
     maleok = (!is_female(ptr) && !is_neuter(ptr));
@@ -1657,7 +1681,13 @@ makemon(
         if (Inhell)
             mon_learns_traps(mtmp, ALL_TRAPS);
         break;
+    case S_GNOME:
+        if (In_mines(&u.uz))
+            mon_learns_traps(mtmp, ALL_TRAPS);
+        break;
     }
+    if (is_devious(ptr))
+        mon_learns_traps(mtmp, ALL_TRAPS);
     if (u.udriptype == POT_HONEY
         && (mndx == PM_OWLBEAR || mndx == PM_BUGBEAR))
         mtmp->mpeaceful = TRUE;
@@ -1749,16 +1779,22 @@ makemon(
                               ? !eminp->renegade
                               : eminp->renegade;
     }
+    midboss = ((mtmp->data->geno & G_MIDBOSS) != 0);
     set_malign(mtmp); /* having finished peaceful changes */
     if (anymon && !(mmflags & MM_NOGRP)) {
-        if ((ptr->geno & G_SGROUP) && (rn2(2) || (ptr->geno & G_MIDBOSS))) {
+        if ((ptr->geno & G_SGROUP) && (rn2(2) || midboss)) {
             m_initsgrp(mtmp, mtmp->mx, mtmp->my, mmflags);
         } else if (ptr->geno & G_LGROUP) {
-            if (rn2(3))
+            if (rn2(3) || midboss)
                 m_initlgrp(mtmp, mtmp->mx, mtmp->my, mmflags);
             else
                 m_initsgrp(mtmp, mtmp->mx, mtmp->my, mmflags);
         }
+    }
+
+    /* Midboss counter gets reset */
+    if (midboss && !svm.midboss_counter) {
+        svm.midboss_counter = rn1(4000, 1000);
     }
 
     if (allow_minvent) {
@@ -1916,14 +1952,13 @@ create_critters(
 staticfn boolean
 uncommon(int mndx)
 {
-    if (mons[mndx].geno & (G_NOGEN | G_UNIQ)) {
-        if (mons[mndx].geno & (G_MIDBOSS)){
-            if (!rn2(MIDBOSS_CHANCE)) {
-                goto not_nogen_or_uniq;
-            }
-        }
-        return TRUE;
+    if ((mons[mndx].geno & (G_MIDBOSS))
+        && !svm.midboss_counter) {
+        /* only spawn midbosses if the counter is up */
+        goto not_nogen_or_uniq;
     }
+    if (mons[mndx].geno & (G_NOGEN | G_UNIQ))
+        return TRUE;
 not_nogen_or_uniq:
     if (svm.mvitals[mndx].mvflags & G_GONE)
         return TRUE;
@@ -1986,20 +2021,19 @@ biome_shift(struct permonst *ptr)
     int ret = 0;
     switch (biome) {
     case BIOME_WOODLAND:
-        if (ptr->mflags4 & M4_BST_GRASS)
+        if (ptr->geno & G_FOREST)
             ret += 3;
         break;
     case BIOME_FUNGAL:
-        if (ptr->mlet == S_FUNGUS
-            || (ptr->mflags4 & M4_BST_FUNGI))
+        if (ptr->geno & G_FUNGAL)
             ret += 3;
         break;
     case BIOME_TROPICAL:
-        if (ptr->mflags4 & M4_BST_SAND)
+        if (ptr->geno & G_DESERT)
             ret += 2;
         break;
     case BIOME_SNOWY:
-        if (ptr->mflags4 & M4_BST_ICE)
+        if (ptr->geno & G_SNOW)
             ret += 2;
         break;
     case BIOME_SEWER:
@@ -2011,10 +2045,6 @@ biome_shift(struct permonst *ptr)
     default:
         ret = 0;
     }
-    /* Swamp boosting happens seperately for now :( */
-    if (svl.level.flags.has_swamp 
-        && ((ptr->mflags4 & M4_BST_MUD) || (ptr->mflags4 & M4_BST_WATER)))
-        ret += 2;
     return ret;
 }
 
@@ -2078,7 +2108,9 @@ rndmonst_adj(int minadj, int maxadj)
          * earlier are exactly canceled out by having more monsters to
          * potentially steal its spot.
          */
-        freq = (ptr->geno & G_MIDBOSS) ? 1 : (int) (ptr->geno & G_FREQ);
+        freq = (int) (ptr->geno & G_FREQ);
+        if (!weight && ((ptr->geno & G_MIDBOSS) != 0))
+            weight += 1;
         weight = freq + align_shift(ptr);
         weight += temperature_shift(ptr);
         weight += biome_shift(ptr);
@@ -2484,7 +2516,6 @@ grow_up(struct monst *mtmp, struct monst *victim)
         lev_limit = 50;   /* recalc below */
     }
 
-    mtmp->mbaby = 0;
     mtmp->mhpmax += max_increase;
     mtmp->mhp += cur_increase;
     if (mtmp->mhpmax <= hp_threshold)
@@ -2672,8 +2703,6 @@ golemhp(int type)
         return 100;
     case PM_GLASS_GOLEM:
         return 80;
-    case PM_BLOB:
-        return 100;
     case PM_IRON_GOLEM:
         return 120;
     case PM_COLOSSUS:
@@ -3039,21 +3068,31 @@ summon_furies(int limit) /* number to create, or 0 to create until extinct */
     }
 }
 
-/* advance a monster beyond its usual level, creating a supermonster */
-void
-advance_monster(struct monst *mon)
+/* select a random midboss, adjusted for level difficulty */
+int
+rndmidboss(void)
 {
-    struct permonst *ptr = mon->data;
-    int target = min(level_difficulty(), 49);
-    int factor;
-    if (target <= (3 * ptr->mlevel / 2))
-        return;
-    factor = (target - ptr->mlevel) / 10;
-    mon->m_lev = level_difficulty();
-    mon->mhpmax = mon->mhp = monmaxhp(ptr, mon->m_lev);
-    /* Advanced monsters are usually faster */
-    mon_adjust_speed(mon, factor, (struct obj *) 0);
-    mon->madvanced = 1;
+    unsigned short excludeflags = (Inhell ? G_NOHELL : G_HELL) | (night() ? G_DAY : G_NIGHT);
+    int tryct = 0;
+    int i;
+    struct permonst *ptr;
+
+    while (1) {
+        i = rn1(PM_STUDENT, LOW_PM);
+        ptr = &mons[i];
+        
+        if (tryct++ > 300)
+            return NON_PM;
+        if ((ptr->geno & excludeflags) != 0)
+            continue;
+        if ((svm.mvitals[i].mvflags & G_GONE) != 0)
+            continue;
+        if ((ptr->geno & G_MIDBOSS) == 0)
+            continue;
+        if (!montoostrong(i, monmax_difficulty(level_difficulty() + 4)))
+            break;
+    }
+    return i;
 }
 
 /*makemon.c*/

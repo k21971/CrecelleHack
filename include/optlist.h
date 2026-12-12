@@ -1,4 +1,5 @@
-/* NetHack 5.0	optlist.h */
+/* $NHDT-Header: NetHack 5.0 optlist.h 2026/08/19_11:16:57 NetHack-5.0:1.122 $ */
+/* Copyright (c) Michael Allison 2024. */
 /* NetHack may be freely redistributed.  See license for details. */
 
 #ifndef OPTLIST_H
@@ -171,9 +172,6 @@ static int optfn_##a(int, int, boolean, char *, char *);
     NHOPTB(altstarts, Advanced, 0, opt_out, set_in_config,
            On, Yes, No, No, NoAlias, &u.uroleplay.altstarts, Term_False,
            "start in gnomish mines if playing a gnome")
-    NHOPTC(anacrusis_fade, Variant, 20, opt_in, set_in_config,
-           Yes, Yes, No, No, NoAlias,
-           "anacrusis fade speed in turns/seconds")
     NHOPTB(anacrusis_rt, Advanced, 0, opt_in, set_in_config,
            Off, Yes, No, No, NoAlias, &u.uroleplay.anacrusis_rt, Term_False,
            "anacrusis voice fades in real time")
@@ -745,6 +743,9 @@ static int optfn_##a(int, int, boolean, char *, char *);
            Off, Yes, No, No, NoAlias, (boolean *) 0, Term_False,
            (char *)0)
 #endif
+    NHOPTB(showtuning, Variant, 0, opt_out, set_in_game,
+           On, Yes, No, No, "invtuning", &iflags.showtuning, Term_False,
+           "display tuner slots of items" )
     NHOPTB(showvers, Advanced, 0, opt_in, set_in_game,
            Off, Yes, No, No, NoAlias, &flags.showvers, Term_False,
            "show version info on status line")
@@ -965,6 +966,13 @@ static int optfn_##a(int, int, boolean, char *, char *);
                 No, Yes, Yes, No, NoAlias,
                 "the foreground/background colors of windows")
  /* NHOPTC(windowtype) -- moved to top */
+#ifdef WIN32
+#ifdef WIN32CON
+    NHOPTB(windowsterminal, Advanced, 0, opt_out, set_in_config,
+           On, Yes, No, No, NoAlias, &iflags.windowsterminal, Term_False,
+           (char *)0)
+#endif
+#endif
     NHOPTB(wizmgender, Advanced, 0, opt_in, set_wizonly,
            Off, Yes, No, No, NoAlias, &iflags.wizmgender, Term_False,
            (char *)0)

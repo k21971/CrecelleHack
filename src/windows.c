@@ -1,4 +1,4 @@
-/* NetHack 5.0	windows.c	$NHDT-Date: 1781973074 2026/06/20 16:31:14 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.147 $ */
+/* $NHDT-Header: NetHack 5.0 windows.c 2026/09/30_14:47:34 NetHack-5.0:1.153 $ */
 /* Copyright (c) D. Cohrs, 1993. */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -23,7 +23,8 @@ extern void win_X11_init(int);
 extern struct window_procs Qt_procs;
 #endif
 #ifdef GEM_GRAPHICS
-/*#include "wingem.h"*/
+extern struct window_procs Gem_procs;
+extern void win_Gem_init(int);
 #endif
 #ifdef MAC68K
 extern struct window_procs mac_procs;
@@ -1024,8 +1025,6 @@ genl_status_update(
                 Strcpy(nb = eos(nb), " TermIll");
             if (cond & BL_MASK_PRONE)
                 Strcpy(nb = eos(nb), " Prone");
-            if (cond & BL_MASK_WET)
-                Strcpy(nb = eos(nb), " Wet");
             if (cond & BL_MASK_BLIND)
                 Strcpy(nb = eos(nb), " Blind");
             if (cond & BL_MASK_DEAF)
@@ -1143,13 +1142,17 @@ genl_status_update(
 
 RESTORE_WARNING_FORMAT_NONLITERAL
 
+#if defined(DUMPLOG) || defined(DUMPHTML)
 static struct window_procs dumplog_windowprocs_backup;
 static int menu_headings_backup;
+#endif
 
 static FILE *dumplog_file;
 static FILE *dumphtml_file;
 
-#if defined(DUMPLOG) || defined(DUMPHTML)
+/* EXTRAINFO_FN builds its filename with dump_fmtstr(), so it needs this
+   block even in a build without DUMPLOG or DUMPHTML */
+#if defined(DUMPLOG) || defined(DUMPHTML) || defined(EXTRAINFO_FN)
 static time_t dumplog_now;
 
 char *
@@ -1216,7 +1219,7 @@ dump_fmtstr(
                 else
                     Strcpy(tmpbuf, "{current date+time}");
                 break;
-            case 'v': /* version, eg. "5.0.0,-0" */
+            case 'v': /* version, eg. "5.0.1,-0" */
                 Sprintf(tmpbuf, "%s", version_string(verbuf, sizeof verbuf));
                 break;
             case 'u': /* UID */
@@ -1268,7 +1271,7 @@ dump_fmtstr(
     *bp = '\0';
     return buf;
 }
-#endif /* DUMPLOG || DUMPHTML */
+#endif /* DUMPLOG || DUMPHTML || EXTRAINFO_FN */
 
 #ifdef DUMPHTML
 /****************************/
@@ -1443,8 +1446,6 @@ dump_end_screendump(void)
         fprintf(dumphtml_file, "%s\n", PREF_E);
 }
 
-#endif /* DUMPHTML */
-
 /* Status and map highlighting */
 void
 dump_set_color_attr(
@@ -1452,7 +1453,6 @@ dump_set_color_attr(
     int  attrmask,
     boolean onoff)
 {
-#ifdef DUMPHTML
     if (!dumphtml_file)
         return;
     if (onoff) {
@@ -1478,14 +1478,8 @@ dump_set_color_attr(
         if (attrmask & HL_BOLD)
             fprintf(dumphtml_file, BOLD_E);
     }
-#else
-    nhUse(coloridx);
-    nhUse(attrmask);
-    nhUse(onoff);
-#endif /* DUMPHTML */
 }
 
-#ifdef DUMPHTML
 /** HTML Map **/
 
 /* Construct a symset for HTML line-drawing symbols.
@@ -1626,9 +1620,12 @@ html_print_glyph(
     }
     if (x == u.ux && y == u.uy)
         fprintf(dumphtml_file, SPAN_E);
-    if (desc_found)
-       fprintf(dumphtml_file,
-               "<span class=\"tooltiptext\">%s</span></div>", firstmatch);
+    if (desc_found) {
+        /* description can include player-assigned names */
+        fprintf(dumphtml_file, "<span class=\"tooltiptext\">");
+        html_dump_str(dumphtml_file, firstmatch);
+        fprintf(dumphtml_file, "</span></div>");
+    }
     if (x == COLNO-1) /* end row - 2 trailing spaces and newline: */
         fprintf(dumphtml_file, "  </span>\n");
 }
@@ -1637,6 +1634,7 @@ html_print_glyph(
 
 /** Status bar (botl) **/
 
+#ifdef DUMPHTML
 /* Status field ordering for 2 or 3 lines, from tty windowport */
 #define blPAD BL_FLUSH
 #define MAX_PER_ROW 15
@@ -1672,7 +1670,6 @@ static long dump_condition_bits;
 static struct dump_status_fields dump_status[MAXBLSTATS];
 static int hpbar_percent, hpbar_color;
 
-#ifdef DUMPHTML
 /* condcolor and condattr are needed to render the HTML status bar.
    These static routines exist verbatim in at least two other window
    ports. They should be promoted to the core (maybe botl.c).
@@ -1993,11 +1990,15 @@ dump_headers(void)
     fprintf(dumphtml_file, "<!DOCTYPE html>\n");
     fprintf(dumphtml_file, "<html lang=\"en\">\n<head>\n");
     fprintf(dumphtml_file, "<meta charset=\"utf-8\">\n");
-    fprintf(dumphtml_file, "<title>CrecelleHack %s (%s)</title>\n",
-            version_string(vers, sizeof vers), svp.plname);
+    /* the player name goes through the same escaping as the body text */
+    fprintf(dumphtml_file, "<title>CrecelleHack %s (",
+            version_string(vers, sizeof vers));
+    html_dump_str(dumphtml_file, svp.plname);
+    fprintf(dumphtml_file, ")</title>\n");
     fprintf(dumphtml_file,
-            "<meta name=\"generator\" content=\"CrecelleHack %s (%s)\">\n",
-            vers, svp.plname);
+            "<meta name=\"generator\" content=\"CrecelleHack %s (", vers);
+    html_dump_str(dumphtml_file, svp.plname);
+    fprintf(dumphtml_file, ")\">\n");
     fprintf(dumphtml_file, "<meta name=\"date\" content=\"%s\">\n", iso8601);
     fprintf(dumphtml_file,
             "<meta name=\"viewport\""
@@ -2075,20 +2076,28 @@ dump_open_log(time_t now)
 
     dumplog_now = now;
 #ifdef DUMPLOG
-    fname = dump_fmtstr(DUMPLOG_FILE, buf, TRUE);
-    if (fname)
-        dumplog_file = fopen(fname, "w");
+    /* sysconf without DUMPLOGFILE leaves this NULL; dump_fmtstr() is
+       NONNULL, so skip the dump instead of handing it a null format */
+    if (DUMPLOG_FILE) {
+        fname = dump_fmtstr(DUMPLOG_FILE, buf, TRUE);
+        if (fname)
+            dumplog_file = fopen(fname, "w");
+    }
 #endif
 #ifdef DUMPHTML
-    fname = dump_fmtstr(DUMPHTML_FILE, buf, TRUE);
-    if (fname)
-        dumphtml_file = fopen(fname, "w");
+    if (DUMPHTML_FILE) {
+        fname = dump_fmtstr(DUMPHTML_FILE, buf, TRUE);
+        if (fname)
+            dumphtml_file = fopen(fname, "w");
+    }
 #endif
     if (dumplog_file || dumphtml_file) {
         dumplog_windowprocs_backup = windowprocs;
         menu_headings_backup = iflags.menu_headings.attr;
     }
+#ifdef DUMPHTML
     dump_headers();
+#endif
 #else /*!DUMPLOG/HTML*/
     nhUse(now);
 #endif /*?DUMPLOG/HTML*/
@@ -2097,7 +2106,7 @@ dump_open_log(time_t now)
 void
 dump_close_log(void)
 {
-#ifdef DUMPLOG
+#ifdef DUMPHTML
     dump_footers();
 #endif
     if (dumplog_file) {
@@ -2136,6 +2145,8 @@ dump_putstr(winid win, int attr, const char *str)
         else
             html_dump_line(dumphtml_file, attr, str);
     }
+#else
+    nhUse(attr);
 #endif
 }
 
@@ -2144,6 +2155,8 @@ dump_create_nhwindow(int type)
 {
 #ifdef DUMPHTML
     gd.dumping_list = (boolean) (type == NHW_MENU);
+#else
+    nhUse(type);
 #endif
     return WIN_ERR;
 }
@@ -2258,8 +2271,12 @@ dump_redirect(boolean onoff_flag)
             windowprocs.win_putstr = dump_putstr;
 #ifdef DUMPHTML
             windowprocs.win_outrip = dump_outrip;
-#endif
             windowprocs.win_status_update = dump_status_update;
+#else
+            /* the text dump takes the text tombstone, whatever the
+               window port draws */
+            windowprocs.win_outrip = genl_outrip;
+#endif
         } else {
             windowprocs = dumplog_windowprocs_backup;
             iflags.menu_headings.attr = menu_headings_backup;
@@ -2286,8 +2303,13 @@ has_color(int color)
     return (iflags.use_color && windowprocs.name
             && (windowprocs.wincap & WC_COLOR) && windowprocs.has_color[color]
 #ifdef TTY_GRAPHICS
-#if defined(TERMLIB) && !defined(NO_TERMS)
+#if defined(TERMLIB)
+#if !defined(NO_TERMS) || defined(WIN32CON)
+#if defined(WIN32CON)
+             && !gn.no_terms
+#endif
              && (hilites[color] != 0)
+#endif
 #endif
 #endif
     );
@@ -2324,7 +2346,7 @@ mk_dgl_extrainfo(void)
         } else if (In_endgame(&u.uz)) {
             Sprintf(tmpdng, "%s", "End");
             sortval += 256;
-        } else if (In_tower(&u.uz)) {
+        } else if (In_V_tower(&u.uz)) {
             Sprintf(tmpdng, "T%i", dunlev(&u.uz));
             sortval += 235 + (depth(&u.uz));
         } else if (In_sokoban(&u.uz)) {
@@ -2416,6 +2438,12 @@ decode_glyph(const char *str, int *glyph_ptr)
             } else
                 break;
         }
+        /* the value can come from text the player typed (an object name
+           or a type name, once the encoding key has been guessed); it is
+           used to index glyphmap[], so reject anything out of range and
+           let the caller treat the sequence as ordinary text */
+        if (*glyph_ptr < 0 || *glyph_ptr >= MAX_GLYPH)
+            return 0;
         return retval;
     }
     return 0;

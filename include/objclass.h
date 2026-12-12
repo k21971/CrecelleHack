@@ -1,4 +1,4 @@
-/* NetHack 5.0	objclass.h	$NHDT-Date: 1781973084 2026/06/20 16:31:24 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.43 $ */
+/* $NHDT-Header: NetHack 5.0 objclass.h 2026/06/20_22:26:43 NetHack-5.0:1.45 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Pasi Kallinen, 2018. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -41,36 +41,36 @@ struct material {
 
 #define OBJ_MATERIAL_LIST OMAT(NO_MATERIAL, "mysterious", 0, 0, 0, 0,0,0,0,0,0, CLR_BLACK), \
     OMAT(LIQUID,        "liquid",   0,  10,   1,   0,0,0,0,0,0, HI_ORGANIC), \
-    OMAT(WAX,           "wax",      1,  15,   1,   -20,0,0,0,0,0, CLR_WHITE), \
+    OMAT(WAX,           "wax",      1,  15,   1,   -20,10,-5,-5,-5,-5, CLR_WHITE), \
     OMAT(VEGGY,         "organic",  1,  10,   1,   0,0,0,0,0,0, HI_ORGANIC), \
     OMAT(FLESH,         "flesh",    3,  10,   3,   0,10,0,0,0,0, CLR_RED), \
     OMAT(PAPER,         "paper",    1,  5,    2,   -25,0,0,0,0,0, CLR_WHITE), \
     OMAT(CLOTH,         "cloth",    2,  10,   3,   -5,10,0,0,20,10, HI_CLOTH), \
-    OMAT(LEATHER,       "leather",  3,  15,   5,   -5,5,0,0,10,5, HI_LEATHER), \
+    OMAT(LEATHER,       "leather",  3,  15,   5,   -10,5,0,0,10,5, HI_LEATHER), \
     OMAT(WOOD,          "wood",     4,  30,   8,   -5,0,0,0,0,0, HI_WOOD), \
     OMAT(BLEAKWOOD,     "bleakwood", \
-                                    5,  15,   15,  -5,5,0,0,0,0, HI_WOOD), \
-    OMAT(BONE,          "bone",     5,  25,   20,  0,0,0,0,0,0, CLR_WHITE), \
+                                    5,  15,   15,  -5,5,0,20,-20,20, HI_WOOD), \
+    OMAT(BONE,          "bone",     5,  25,   20,  0,-20,0,20,0,20, CLR_WHITE), \
     OMAT(DRAGON_HIDE,   "dragonhide", \
-                                    10, 20,   200, 0,0,0,0,0,0, CLR_BLACK), \
+                                    10, 20,   200, -5,-5,-5,-5,-5,-5, CLR_BLACK), \
     OMAT(IRON,          "iron",     5,  80,   10,  -5,-5,0,5,-5,5, HI_METAL), \
     OMAT(METAL,         "steel",    5,  75,   15,  -5,-5,0,10,-5,10, HI_METAL), \
     OMAT(COPPER,        "copper",   4,  85,   18,  -5,0,0,10,-10,20, HI_COPPER), \
-    OMAT(SILVER,        "silver",   5,  90,   30,  -5,0,5,5,5,0, HI_SILVER), \
-    OMAT(GOLD,          "gold",     3,  120,  60,  10,0,5,5,5,0, HI_GOLD), \
+    OMAT(SILVER,        "silver",   5,  90,   30,  -5,0,5,5,5,10, HI_SILVER), \
+    OMAT(GOLD,          "gold",     3,  120,  60,  20,0,5,5,5,0, HI_GOLD), \
     OMAT(PLATINUM,      "platinum", 4,  120,  80,  -5,-5,0,5,-5,5, CLR_WHITE), \
     OMAT(NIGHTIRON,     "nightiron", \
-                                    5,  75,   95,  0,5,0,0,0,0, CLR_BLACK), \
+                                    5,  75,   95,  0,20,0,0,0,0, CLR_BLACK), \
     OMAT(MITHRIL,       "mithril",  6,  30,   50,  5,0,0,0,0,0, HI_SILVER), \
-    OMAT(PLASTIC,       "plastic",  3,  20,   10,  -5,-5,-5,-5,-5,-5, CLR_WHITE), \
+    OMAT(PLASTIC,       "plastic",  3,  20,   10,  -10,-10,-10,-10,-10,-10, CLR_WHITE), \
     OMAT(GLASS,         "glass",    5,  60,   20,  -5,0,0,0,20,0, HI_GLASS), \
-    OMAT(ICECRYSTAL,    "ice",      5,  60,   3,   0,20,0,0,0,0, HI_GLASS), \
-    OMAT(GEMSTONE,      "gemstone", 7,  55,   500, 0,0,5,0,0,0, CLR_RED), \
-    OMAT(MINERAL,       "stone",    6,  70,   10,  10,10,0,0,0,0, CLR_GRAY), \
-    OMAT(SALT,          "salt",     2,  20,   1,   0,0,5,0,0,0, CLR_WHITE), \
-    OMAT(COAL,          "coal",     2,  40,   17,  -20,0,0,0,0,0, CLR_BLACK), \
+    OMAT(ICECRYSTAL,    "ice",      5,  60,   3,   -20,20,0,0,0,0, HI_GLASS), \
+    OMAT(GEMSTONE,      "gemstone", 7,  55,   500, 5,5,5,5,5,5, CLR_RED), \
+    OMAT(MINERAL,       "stone",    6,  70,   10,  20,20,-10,-10,-10,-10, CLR_GRAY), \
+    OMAT(SALT,          "salt",     2,  20,   1,   0,0,20,0,0,0, CLR_WHITE), \
+    OMAT(COAL,          "coal",     2,  40,   17,  -20,20,0,0,0,0, CLR_BLACK), \
     OMAT(LODEN,         "lodenstone", \
-                                    8,  3500, 1, 0,0,0,0,0,0, CLR_GRAY)
+                                    8,  3500, 1, 20,20,20,20,20,20, CLR_GRAY)
 #define OMAT(id, nam, ac, dens, cost, r1, r2, r3, r4, r5, r6, clr) id
 enum obj_material_types {
     OBJ_MATERIAL_LIST,
@@ -92,20 +92,30 @@ enum obj_armor_types {
     ARM_SHIRT  = 6
 };
 
+struct oprop {
+    const char *name;
+    int prob;
+    short bits;
+};
+
 #define OPROP_LIST OPROP(NONE, "buggy", 0, 0), \
-OPROP(SANGUINE,  "sanguine",    50,     1), \
-OPROP(BOREAL,    "boreal",      150,    2), \
-OPROP(BLAZING,   "blazing",     150,    3), \
-OPROP(CRACKLING, "crackling",   150,    4), \
-OPROP(SUBTLE,    "subtle",      100,    5), \
-OPROP(HEXED,     "hexed",       100,    6), \
-OPROP(ACIDIC,    "mordant",     100,    7), \
-OPROP(HUNGRY,    "hungry",      100,    8), \
-OPROP(ANTIMAGIC, "nulling",      50,    9), \
-OPROP(BRINY,     "briny",       100,    10)
-#define OPROP(id, nam, prob, val) OPROP_##id = val
-enum oprops_enum {OPROP_LIST, NUM_OPROPS};
+OPROP(SANGUINE,  "sanguine",    50,   0x0001), \
+OPROP(BOREAL,    "boreal",      150,  0x0002), \
+OPROP(BLAZING,   "blazing",     150,  0x0004), \
+OPROP(CRACKLING, "crackling",   150,  0x0010), \
+OPROP(SUBTLE,    "subtle",      100,  0x0020), \
+OPROP(HEXED,     "hexed",       100,  0x0040), \
+OPROP(ACIDIC,    "mordant",     100,  0x0080), \
+OPROP(HUNGRY,    "hungry",      100,  0x0100), \
+OPROP(ANTIMAGIC, "nulling",      50,  0x0200), \
+OPROP(BRINY,     "briny",       100,  0x0400)
+#define OPROP(id, nam, prob, bit) OPROP_##id
+enum oprops_enum {
+    OPROP_LIST,
+    NUM_OPROPS
+};
 #undef OPROP
+#define OPROP_NAME(op) oprops[op].name
 
 struct objclass {
     short oc_name_idx;              /* index of actual name */
@@ -128,7 +138,7 @@ struct objclass {
 #define oc_bimanual oc_big /* for weapons & tools used as weapons */
 #define oc_bulky oc_big    /* for armor */
     Bitfield(oc_tough, 1); /* hard gems/rings */
-    Bitfield(oc_finesse, 1); /* uses dex bonus */
+    Bitfield(oc_finesse, 1); /* uses dex bonus (UNUSED) */
 
     Bitfield(oc_spare1, 5);         /* padding to align oc_dir + oc_material;
                                      * can be cannibalized for other use;
@@ -204,7 +214,10 @@ enum objclass_classes {
 #define OBJCLASS_CLASS_ENUM
 #include "defsym.h"
 #undef OBJCLASS_CLASS_ENUM
-    MAXOCLASSES
+    MAXOCLASSES,
+    BURNING_OIL,  /* MAXOCLASSES + 1 Can be used as input to explode */
+    MON_EXPLODE,  /* MAXOCLASSES + 2 Exploding monster (e.g. gas spore) */
+    TRAP_EXPLODE, /* MAXOCLASSES + 3 */
 };
 
 /* Default characters for object classes */
@@ -216,10 +229,6 @@ enum objclass_syms {
 
 /* for mkobj() use ONLY! odd '-SPBOOK_CLASS' is in case of unsigned enums */
 #define SPBOOK_no_NOVEL (0 - (int) SPBOOK_CLASS)
-
-#define BURNING_OIL (MAXOCLASSES + 1) /* Can be used as input to explode    */
-#define MON_EXPLODE (MAXOCLASSES + 2) /* Exploding monster (e.g. gas spore) */
-#define TRAP_EXPLODE (MAXOCLASSES + 3)
 
 #if 0 /* moved to decl.h so that makedefs.c won't see them */
 extern const struct class_sym
@@ -253,6 +262,7 @@ enum misc_object_nums {
 extern NEARDATA struct objclass objects[NUM_OBJECTS + 1];
 extern NEARDATA struct objdescr obj_descr[NUM_OBJECTS + 1];
 extern NEARDATA struct material materials[NUM_MATERIAL_TYPES];
+extern NEARDATA struct oprop oprops[NUM_OPROPS];
 
 #define OBJ_NAME(obj) (obj_descr[(obj).oc_name_idx].oc_name)
 #define OBJ_DESCR(obj) (obj_descr[(obj).oc_descr_idx].oc_descr)

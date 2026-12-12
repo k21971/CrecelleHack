@@ -1,4 +1,4 @@
-/* NetHack 5.0	you.h	$NHDT-Date: 1781973093 2026/06/20 16:31:33 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.89 $ */
+/* $NHDT-Header: NetHack 5.0 you.h 2026/06/20_22:26:43 NetHack-5.0:1.91 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2016. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -54,6 +54,7 @@ struct u_event {
     Bitfield(ascended, 1);          /* has offered the Amulet */
 
     Bitfield(amulet_wish, 1);       /* has gained a wish from the Amulet */
+    Bitfield(uopened_mines_shortcut, 1); /* opened the shortcut from the mines to medusa */
     /* 7 free bits */
 };
 
@@ -158,7 +159,9 @@ enum achivements {
     ACH_PYRO = 35, /* indirectly slay a monster with a bonfire */
     ACH_LOST_BOOT = 36, /* get your boots removed by honey */
     ACH_BPEEL = 37, /* slip on a banana peel */
-    N_ACH = 38     /* allocate room for 63 plus a slot for 0 terminator */
+    ACH_SHORTCUT = 38, /* opened a shortcut */
+    ACH_TUNEUP = 39, /* used a tuner (not to be confused with ACH_TUNE)*/
+    N_ACH = 40     /* allocate room for 63 plus a slot for 0 terminator */
 };
     /*
      * Other potential achievements to track (this comment briefly resided
@@ -222,7 +225,7 @@ struct u_conduct {     /* number of times... */
     long reserved1;
     long reserved2;
     long reserved3;
-    long reserved4;
+    long failed_wishes; /* consumes reserved4 */
 };
 
 struct u_roleplay {
@@ -237,7 +240,6 @@ struct u_roleplay {
     boolean anacrusis_rt; /* anacrusis voice fades in real time */
     boolean reserved2;
     boolean reserved3;
-    long anacrusis_fade; /* anacrusis fade speed in turns/seconds */
     long numbones;   /* # of bones files loaded */
     long numrerolls; /* # of rerolls used */
 };
@@ -629,6 +631,15 @@ struct _hitmon_data {
     boolean dryit;
     boolean doreturn;
     boolean retval;
+    /* weapon skills */
+    boolean bleeder;
+    boolean flaying;
+    boolean otg;
+    boolean knockdown;
+    boolean stunning;
+    boolean lowhp;
+    /* end of weapon skills */
+    boolean obj_gone; /* obj was used up; the helpers get it by value */
     char saved_oname[BUFSZ];
 };
 
@@ -654,6 +665,8 @@ struct _hitmon_data {
 #define TOD_EARLYNIGHT 2
 #define TOD_LATENIGHT 3
 
-#define DEFAULT_ANACRUSIS_FADE 50
+#define ANC_VOICE_INCREMENT 100
+#define ANC_VOICE_HALF (ANC_VOICE_INCREMENT * 100)
+#define ANC_VOICE_GONE (ANC_VOICE_INCREMENT * 200)
 
 #endif /* YOU_H */

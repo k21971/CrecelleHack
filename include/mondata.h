@@ -1,4 +1,4 @@
-/* NetHack 5.0	mondata.h	$NHDT-Date: 1781973083 2026/06/20 16:31:23 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.70 $ */
+/* $NHDT-Header: NetHack 5.0 mondata.h 2026/06/20_22:26:43 NetHack-5.0:1.72 $ */
 /* Copyright (c) 1989 Mike Threepoint                             */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -269,11 +269,11 @@
     (ptr == &mons[PM_PURPLE_WORM]            \
      || ptr == &mons[PM_BABY_PURPLE_WORM]    \
      || ptr == &mons[PM_GHOUL]               \
+     || ptr == &mons[PM_GHAST]               \
      || ptr == &mons[PM_PIRANHA])
 
 #define has_blood(ptr) \
-    (!(nonliving(ptr) || unsolid(ptr) || mindless(ptr) \
-        || amorphous(ptr)))
+    (blood_coat(ptr) == COAT_BLOOD)
 #define has_bones(ptr) \
     (!vegan(ptr) && !unsolid(ptr) && !amorphous(ptr))
 #define has_skull(ptr) \
@@ -301,19 +301,23 @@
 #define mud_hider(ptr) \
     ((!is_hider(ptr) && ptr->msize <= MZ_MEDIUM) \
         && !mindless(ptr))
-#define ash_kicker(ptr) (((ptr)->mflags4 & M4_KICK_ASHES) != 0L)
+#define is_devious(ptr) (((ptr)->mflags2 & M2_DEVIOUS) != 0L)
 #define is_climber(ptr) (((ptr)->mflags2 & M2_CLIMBER) != 0L)
 #define ignores_pets(ptr) (((ptr)->mflags2 & M2_IGNOREPETS) != 0L)
 #define resists_whack(ptr) (((ptr)->mflags4 & M4_RWHACK) != 0L)
 #define resists_pierce(ptr) (((ptr)->mflags4 & M4_RPIERCE) != 0L)
 #define resists_slash(ptr) (((ptr)->mflags4 & M4_RSLASH) != 0L)
 #define is_deathdropper(ptr) (((ptr)->mflags2 & M2_DEATHDROP) != 0L)
-#define advanceable(ptr) (!unique_corpstat(ptr) \
-            && (!humanoid(ptr) || mindless(ptr) || is_demon(ptr)))
 #define is_jouster(ptr) ((ptr)->mlet == S_CENTAUR \
                             || (ptr)->mlet == S_QUADRUPED || is_rider(ptr))
 #define is_cleaner(ptr) (ptr == &mons[PM_SERVANT] || ptr == &mons[PM_HEAD_SERVANT])
 #define is_supporter(ptr) (((ptr)->mflags2 & M2_SUPPORTER) != 0L)
+#define acid_dripper(ptr) (((ptr)->mflags2 & M2_ACID_TRAIL) != 0L)
+#define is_merger(ptr) ((ptr)->mlet == S_PUDDING \
+                            || ptr == &mons[PM_FIRE_VORTEX] \
+                            || ptr == &mons[PM_ICE_VORTEX] \
+                            || ptr == &mons[PM_DUST_VORTEX])
+#define mergeable_pms(m1, m2) (is_merger(m1) && m1 == m2)
 /* monkeys are tamable via bananas but not pacifiable via food,
    otherwise their theft attack could be nullified too easily;
    dogs and cats can be tamed by anything they like to eat and are

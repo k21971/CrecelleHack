@@ -1,4 +1,4 @@
-/* NetHack 5.0	mcastu.c	$NHDT-Date: 1781973053 2026/06/20 16:30:53 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.122 $ */
+/* $NHDT-Header: NetHack 5.0 mcastu.c 2026/06/20_22:26:43 NetHack-5.0:1.124 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2011. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -61,6 +61,7 @@ static int mon_trickster_spells[] = { MCAST_PSI_BOLT, MCAST_DISGUISE, MCAST_GREA
                                         MCAST_DISAPPEAR, MCAST_LEVITATE_YOU, MCAST_CURSE_ITEMS,
                                         MCAST_AGGRAVATION, MCAST_SUMMON_MONS, MCAST_TELEPORT };
 static int mon_support_spells[] = { MCAST_OPEN_WOUNDS, MCAST_CURE_ALLIES };
+static int mon_xerniax_spells[] = { MCAST_CURSE_ITEMS | MCAST_PSI_BOLT };
 
 DISABLE_WARNING_FORMAT_NONLITERAL
 
@@ -78,7 +79,6 @@ staticfn void mcast_disappear(struct monst *);
 staticfn void mcast_stun_you(int);
 staticfn void mcast_sleep_you(void);
 staticfn int mcast_blood_spear(struct monst *);
-staticfn void mcast_blood_bind(struct monst *);
 staticfn int mcast_geyser(int);
 staticfn int mcast_fire_pillar(struct monst *, int);
 staticfn int mcast_lightning(struct monst *, int);
@@ -158,6 +158,9 @@ choose_monster_spell(struct monst *mtmp, int adtyp)
     } else if (mtmp->data == &mons[PM_DARK_ONE]) {
         list = mon_shadow_mage_spells;
         len = SIZE(mon_shadow_mage_spells);
+    } else if (mtmp->data == &mons[PM_XERNIAX]) {
+        list = mon_xerniax_spells;
+        len = SIZE(mon_xerniax_spells);
     } else if (is_undead(mtmp->data) || mtmp->data == &mons[PM_ORCUS]) {
         list = mon_undead_spells;
         len = SIZE(mon_undead_spells);
@@ -669,28 +672,14 @@ mcast_sleep_you(void)
 staticfn int
 mcast_blood_spear(struct monst *mtmp)
 {
+    int dmg = d(8, 8);
     pline("The blood on the %s springs to life and %s you!",
                 surface(u.ux, u.uy),
                 (mtmp->data == &mons[PM_VLAD_THE_IMPALER]) ? "impales" : "stabs");
     remove_coating(u.ux, u.uy, COAT_BLOOD);
-    return d(10, 10);
-}
-
-staticfn void
-mcast_blood_bind(struct monst *mtmp)
-{
-    if (canseemon(mtmp))
-            urgent_pline("%s claps %s hands together:", Monnam(mtmp), mhis(mtmp));
-    verbalize("Blood bind!");
-    /* Goodbye. */
-    for (int x = 0; x < COLNO; x++) {
-        for (int y = 0; y < ROWNO; y++) {
-            if (has_coating(x, y, COAT_BLOOD)) {
-                remove_coating(x, y, COAT_BLOOD);
-                explode(x, y, PHYS_EXPL_TYPE, d(4, 4), 0, EXPL_MAGICAL);
-            }
-        }
-    }
+    if (Half_physical_damage)
+        dmg = (dmg + 1) / 2;
+    return dmg;
 }
 
 staticfn int
@@ -1084,7 +1073,10 @@ mcast_spell(struct monst *mtmp, int dmg, int spellnum)
         dmg = mcast_blood_spear(mtmp);
         break;
     case MCAST_BLOOD_BIND:
-        mcast_blood_bind(mtmp);
+        if (canseemon(mtmp))
+            urgent_pline("%s claps %s hands together:", Monnam(mtmp), mhis(mtmp));
+        verbalize("Blood bind!");
+        explode_all_blood();
         dmg = 0;
         break;
     case MCAST_BLOODRUSH:
@@ -1291,8 +1283,13 @@ spell_would_be_useless(struct monst *mtmp, int spellnum)
             && ff->glyph == S_force_field))
             return TRUE;
         break;
-    case MCAST_BLOOD_SPEAR:
+    
     case MCAST_BLOOD_BIND:
+        if (mtmp->data != &mons[PM_VLAD_THE_IMPALER])
+            return TRUE;
+        FALLTHROUGH;
+        /*FALLTHRU*/
+    case MCAST_BLOOD_SPEAR:
         if (!has_coating(u.ux, u.uy, COAT_BLOOD))
             return TRUE;
         break;

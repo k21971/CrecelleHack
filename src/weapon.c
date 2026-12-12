@@ -1,4 +1,4 @@
-/* NetHack 5.0	weapon.c	$NHDT-Date: 1781973073 2026/06/20 16:31:13 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.147 $ */
+/* $NHDT-Header: NetHack 5.0 weapon.c 2026/06/20_22:26:43 NetHack-5.0:1.149 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2011. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -287,8 +287,8 @@ stringify_dmgval(char *buf, struct monst *mon, struct obj *otmp)
     int bonus = dmgval_dbonus(otmp, mon);
     if (!otmp->known && (otmp->oclass == WEAPON_CLASS || is_weptool(otmp)))
         bonus -= otmp->spe;
-    Sprintf(buf, "%s Damage: %dd%d%s%d%s%s%s",
-                mon ? "Adjusted" : "Base",
+    Sprintf(buf, "Damage [%s]: %dd%d%s%d%s%s%s",
+                get_scaling_type(otmp) >= A_STR ? attr_name(get_scaling_type(otmp)) : "No Scaling",
                 ndice, nsides,
                 (bonus >= 0) ? "+" : "-", abs(bonus),
                 (objects[otmp->otyp].oc_dir & PIERCE) ? " piercing" : "",
@@ -448,7 +448,7 @@ special_dmgval(struct monst *magr, struct monst *mdef,
     if (try_body && mon_hates_material(mdef, magr_material)) {
         bonus = sear_damage(magr_material);
         if (hated_obj)
-            *hated_obj = &hands_obj;
+            *hated_obj = &pseudoobj[pseudo_hands];
     }
 
     /* The order of armor slots in this array doesn't really matter because we
@@ -523,7 +523,7 @@ searmsg(struct monst *magr UNUSED, struct monst *mdef,
     if (!youdefend && !canspotmon(mdef))
         return;
 
-    if (obj == &cg.zeroobj || obj == &hands_obj) {
+    if (obj == &cg.zeroobj || Is_pseudoobj(obj)) {
         if (youattack) {
             Strcpy(whose, "your ");
         } else if (!magr) {
@@ -697,7 +697,7 @@ select_rwep(struct monst *mtmp)
 
     char mlet = mtmp->data->mlet;
 
-    gp.propellor = &hands_obj;
+    gp.propellor = &pseudoobj[pseudo_hands];
     Oselect(EGG);      /* cockatrice egg */
     if (mlet == S_KOP) /* pies are first choice for Kops */
         Oselect(CREAM_PIE);
@@ -783,7 +783,7 @@ select_rwep(struct monst *mtmp)
         }
 
         /* KMH -- This belongs here so darts will work */
-        gp.propellor = &hands_obj;
+        gp.propellor = &pseudoobj[pseudo_hands];
 
         prop = objects[rwep[i]].oc_skill;
         if (prop < 0) {
@@ -808,7 +808,7 @@ select_rwep(struct monst *mtmp)
                 gp.propellor = 0;
         }
         /* propellor = obj, propellor to use
-         * propellor = &hands_obj, doesn't need a propellor
+         * propellor = &pseudoobj[pseudo_hands], doesn't need a propellor
          * propellor = 0, needed one and didn't have one
          */
         if (gp.propellor != 0) {
@@ -849,11 +849,11 @@ monmightthrowwep(struct obj *obj)
 static const NEARDATA short hwep[] = {
     CORPSE, /* cockatrice corpse */
     TSURUGI, RUNESWORD, DWARVISH_MATTOCK, FALCHION, FLAMBERGE,
-    TWO_HANDED_SWORD, DUAL_AXE, BATTLE_AXE,
+    TWO_HANDED_SWORD, GREATCLUB, DUAL_AXE, BATTLE_AXE,
     KATANA, UNICORN_HORN, CRYSKNIFE, TRIDENT, LONG_SWORD, ELVEN_BROADSWORD,
     BROADSWORD, SCIMITAR, SABER, MORNING_STAR, ELVEN_SHORT_SWORD,
     DWARVISH_SHORT_SWORD, SHORT_SWORD, ORCISH_SHORT_SWORD, MACE, AXE,
-    DWARVISH_SPEAR, ELVEN_SPEAR, SPEAR, ORCISH_SPEAR, FLAIL,
+    DWARVISH_SPEAR, ELVEN_SPEAR, LONGSPEAR, SPEAR, ORCISH_SPEAR, FLAIL,
     BULLWHIP, SHEPHERD_S_CROOK, QUARTERSTAFF, JAVELIN, AKLYS, CLUB, PICK_AXE, RUBBER_HOSE,
     WAR_HAMMER, ELVEN_DAGGER, DAGGER, ORCISH_DAGGER, ATHAME,
     SCALPEL, KNIFE, WORM_TOOTH, ICICLE,
@@ -1007,7 +1007,7 @@ mon_wield_item(struct monst *mon)
                    mon_nam(mon));
         return 0;
     }
-    if (obj && obj != &hands_obj) {
+    if (obj && !Is_pseudoobj(obj)) {
         struct obj *mw_tmp = MON_WEP(mon);
 
         if (mw_tmp && mw_tmp->otyp == obj->otyp) {
@@ -1098,6 +1098,10 @@ mon_wield_item(struct monst *mon)
                 force_material(obj, mon->mnum);
             }
         }
+        /* Stance weapons randomize to a random stance */
+        if (is_stance_weapon(obj))
+            obj->altmode = rnd(STANCE_MAX);
+
         obj->owornmask = W_WEP;
         return 1;
     }
@@ -1118,20 +1122,16 @@ mwepgone(struct monst *mon)
 }
 
 /* attack bonus for strength & dexterity */
-/* TODO: Take in a monster struct as well so that monsters can use finesse.*/
 int
-abon(struct obj *obj)
+abon(void)
 {
     int sbon;
-    int finesse = obj ? objects[obj->otyp].oc_finesse : 0;
 
     if (Upolyd)
         return (adj_lev(&mons[u.umonnum]) - 3);
 
     sbon = AMOD(A_STR);
 
-    if (finesse)
-        sbon = max(sbon, AMOD(A_DEX));
     /* Game tuning kludge: make it a bit easier for a low level character to
      * hit */
     sbon += (u.ulevel < 3) ? 1 : 0;
@@ -1372,6 +1372,8 @@ skill_advance(int skill)
        the Luck bias they used to have over other roles */
     if (skill >= P_FIRST_SPELL && skill <= P_LAST_SPELL)
         skill_based_spellbook_id();
+    /* could be using an AC-affecting weapon */
+    find_ac();
 }
 
 static const struct skill_range {
@@ -2029,7 +2031,8 @@ setmnotwielded(struct monst *mon, struct obj *obj)
     }
     if (MON_WEP(mon) == obj)
         MON_NOWEP(mon);
-    obj->owornmask &= ~W_WEP;
+    /* Just get rid of all of this - K */
+    obj->owornmask = 0L;
 }
 
 boolean

@@ -1,4 +1,4 @@
-/* NetHack 5.0	worn.c	$NHDT-Date: 1781973075 2026/06/20 16:31:15 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.124 $ */
+/* $NHDT-Header: NetHack 5.0 worn.c 2026/06/20_22:26:43 NetHack-5.0:1.126 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2013. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -772,6 +772,8 @@ find_mac(struct monst *mon)
                 base -= (min(MZ_HUGE + 1, obj->osize) - mon->data->msize);
             /* since ARM_BONUS is positive, subtracting it increases AC */
         }
+        if ((MON_WEP(mon) == obj) && is_defensive_weapon(obj))
+            (base -= (2 + mon_weapon_skill(mon, obj)));
     }
     if (mon->mprone)
         base += 3;
@@ -969,7 +971,7 @@ m_dowear_type(
     /* same auto-cursing behavior as for hero */
     autocurse = ((best->otyp == HELM_OF_OPPOSITE_ALIGNMENT
                   || best->otyp == DUNCE_CAP
-                  || best->oprop == OPROP_HEXED) && !best->cursed);
+                  || has_oprop(best, OPROP_HEXED)) && !best->cursed);
     /* if wearing a cloak, account for the time spent removing
        and re-wearing it when putting on a suit or shirt */
     if ((flag == W_ARM || flag == W_ARMU) && (mon->misc_worn_check & W_ARMC))
@@ -1017,6 +1019,7 @@ m_dowear_type(
         } /* can see it */
         m_delay += objects[best->otyp].oc_delay;
         mon->mfrozen = m_delay;
+        mon->mtimed_sleep = 0;
         if (mon->mfrozen)
             mon->mcanmove = 0;
     }

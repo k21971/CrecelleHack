@@ -1,4 +1,4 @@
-/* NetHack 5.0	end.c	$NHDT-Date: 1781973048 2026/06/20 16:30:48 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.349 $ */
+/* $NHDT-Header: NetHack 5.0 end.c 2026/06/20_22:26:43 NetHack-5.0:1.353 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2012. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -28,8 +28,6 @@ staticfn void savelife(int);
 staticfn boolean should_query_disclose_option(int, char *);
 #if defined(DUMPLOG) || defined(DUMPHTML)
 staticfn void dump_plines(void);
-extern void dump_start_screendump(void); /* defined in windows.c */
-extern void dump_end_screendump(void);
 #endif
 staticfn void dump_everything(int, time_t);
 staticfn void fixup_death(int);
@@ -329,7 +327,7 @@ done_in_by(struct monst *mtmp, int how)
         u.ugrave_arise = gu.urace.zombienum;
     else if (mptr->mlet == S_VAMPIRE && Race_if(PM_HUMAN))
         u.ugrave_arise = PM_VAMPIRE;
-    else if (mptr == &mons[PM_GHOUL])
+    else if (mptr == &mons[PM_GHOUL] || mptr == &mons[PM_GHAST])
         u.ugrave_arise = PM_GHOUL;
     else if (how == DROWNING && rn2(2))
         u.ugrave_arise = PM_SODDEN_ONE;
@@ -584,18 +582,22 @@ dump_everything(
                                              : gu.urole.name.m);
     putstr(0, ATR_SUBHEAD, pbuf);
     putstr(NHW_DUMPTXT, 0, "");
+#ifdef DUMPHTML
     dump_start_screendump();
+#endif
 
     /* info about current game state */
     dump_map();
     /* NHW_MAP -> ASCII dump only */
     putstr(NHW_DUMPTXT, 0, do_statusline1());
     putstr(NHW_DUMPTXT, 0, do_statusline2());
+#ifdef DUMPHTML
     /* the next two lines are for the HTML status */
     status_initialize(TRUE);
     bot();
 
     dump_end_screendump();
+#endif
     putstr(NHW_DUMPTXT, 0, "");
 
     dump_plines();
@@ -765,6 +767,7 @@ savelife(int how)
             pline("%s releases you.", Monnam(u.ustuck));
         unstuck(u.ustuck);
     }
+    make_bleeding(0L, FALSE);
 }
 
 /*
@@ -1439,7 +1442,8 @@ really_done(int how)
                 ? (const char *) ((flags.female && gu.urole.name.f)
                     ? gu.urole.name.f
                     : gu.urole.name.m)
-                : (const char *) (flags.female ? "Demigoddess" : "Demigod"));
+                : (const char *) (Race_if(PM_ANACRUSIS) ? "Singer"
+                                    : flags.female ? "Demigoddess" : "Demigod"));
 
 #if defined(DUMPLOG) || defined(DUMPHTML)
     dump_redirect(TRUE);
@@ -1636,7 +1640,8 @@ container_contents(
     boolean cat, dumping = iflags.in_dumplog;
 
     for (box = list; box; box = box->nobj) {
-        if (Is_container(box) || box->otyp == STATUE) {
+        if (Is_container(box) || box->otyp == STATUE
+            || is_tunable(box)) {
             if (!box->cknown || (identified && !box->lknown)) {
                 box->cknown = 1; /* we're looking at the contents now */
                 if (identified)

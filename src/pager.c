@@ -1,4 +1,4 @@
-/* NetHack 5.0	pager.c	$NHDT-Date: 1781973061 2026/06/20 16:31:01 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.302 $ */
+/* $NHDT-Header: NetHack 5.0 pager.c 2026/06/20_22:26:43 NetHack-5.0:1.304 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2018. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -478,6 +478,8 @@ look_at_monster(
         Strcat(buf, ", leashed to you");
     if (mtmp->mprone)
         Strcat(buf, ", prone");
+    if (mtmp->mbleeding)
+        Strcat(buf, ", bleeding");
     if (mtmp->mtrapped && cansee(mtmp->mx, mtmp->my)) {
         struct trap *t = t_at(mtmp->mx, mtmp->my);
         int tt = t ? t->ttyp : NO_TRAP;
@@ -1738,12 +1740,23 @@ do_screen_description(
             if (look_buf[0] != '\0')
                 *firstmatch = look_buf;
             if (*(*firstmatch)) {
-                Sprintf(temp_buf, " (%s", *firstmatch);
+                Snprintf(temp_buf, sizeof temp_buf, " (%s", *firstmatch);
                 (void) add_quoted_engraving(cc.x, cc.y, temp_buf, FALSE);
+                {
+                    /* a long engraving can fill temp_buf; leave room for
+                       ')' within what out_str can still take */
+                    int room = BUFSZ - 2 - (int) strlen(out_str);
+
+                    if ((int) strlen(temp_buf) > room)
+                        temp_buf[max(room, 0)] = '\0';
+                }
                 Strcat(temp_buf, ")");
                 (void) strncat(out_str, temp_buf,
                                BUFSZ - strlen(out_str) - 1);
-                found = 1; /* we have something to look up */
+#ifdef __POWERPC__
+		out_str[BUFSZ - 1] = '\0';
+#endif
+		found = 1; /* we have something to look up */
             }
             if (monbuf[0]) {
                 Snprintf(temp_buf, sizeof temp_buf, " [seen: %s]", monbuf);
@@ -2416,26 +2429,53 @@ do_supplemental_item_info(struct obj *otmp)
     if (otmp->oclass == WEAPON_CLASS || is_weptool(otmp)) {
         if (is_dualweapon(otmp))
             add_menu_str(datawin, "It can be dual-wielded.");
-        if (is_tripweapon(otmp))
+        if (weapon_trips(otmp))
             add_menu_str(datawin, "It can be used to trip monsters.");
         if (is_poisonable(otmp) && !otmp->opoisoned)
             add_menu_str(datawin, "It can be poisoned.");
         Sprintf(buf, "It uses your %s skill.", skill_name(abs(objects[otmp->otyp].oc_skill)));
         add_menu_str(datawin, buf);
-        if (get_scaling_type(otmp) >= A_STR) {
-            Sprintf(buf, "Its damage scales with your %s.",
-                    attr_name(get_scaling_type(otmp)));
-            add_menu_str(datawin, buf);
+        /* weapaon skills */
+        if (is_bleeding_weapon(otmp))
+            add_menu_str(datawin, "It may inflict bleeding wounds.");
+        if (is_pulping_weapon(otmp))
+            add_menu_str(datawin, "It may splatter corpses.");
+        if (is_flaying_weapon(otmp))
+            add_menu_str(datawin, "It may deal double damage to bleeding foes.");
+        if (is_otg_weapon(otmp))
+            add_menu_str(datawin, "It may deal double damage to prone foes.");
+        if (is_backstab_weapon(otmp))
+            add_menu_str(datawin, "It may deal double damage to unaware foes.");
+        if (is_knockdown_weapon(otmp))
+            add_menu_str(datawin, "It may knock foes prone.");
+        if (is_knockback_weapon(otmp))
+            add_menu_str(datawin, "It may knock foes back.");
+        if (is_defensive_weapon(otmp))
+            add_menu_str(datawin, "It grants bonus AC when wielded.");
+        if (is_skewering_weapon(otmp))
+            add_menu_str(datawin, "It may strike foes behind a foe.");
+        if (is_cleaving_weapon(otmp))
+            add_menu_str(datawin, "It may cleave those adjacent to a foe.");
+        if (is_parrying_weapon(otmp))
+            add_menu_str(datawin, "It may parry other swords.");
+        if (is_stunning_weapon(otmp))
+            add_menu_str(datawin, "It may stun foes.");
+        if (is_lowhp_weapon(otmp))
+            add_menu_str(datawin, "It may deal double damage when below half health.");
+        if (is_deflecting_weapon(otmp))
+            add_menu_str(datawin, "It may deflect projectiles.");
+        if (is_stance_weapon(otmp))
+            add_menu_str(datawin, "It can be applied to switch stances.");
+    }
+    /* Tuners */
+    if (is_tunable(otmp) && otmp->tuner_slots) {
+        if (Has_contents(otmp)) {
+            long count = count_contents(otmp, FALSE, FALSE, TRUE, FALSE);
+            Sprintf(buf, "It has %ld / %d tuner%s affixed.", count, otmp->tuner_slots, (count > 1) ? "s" : "");
         } else {
-            add_menu_str(datawin, "Its damage does not scale.");
+            Sprintf(buf, "It has %d tuner slots.", otmp->tuner_slots);
         }
-        if (get_hitbon_type(otmp) >= A_STR) {
-            Sprintf(buf, "Its accuracy scales with your %s.",
-                    attr_name(get_hitbon_type(otmp)));
-            add_menu_str(datawin, buf);
-        } else {
-            add_menu_str(datawin, "Its accuracy does not scale.");
-        }
+        add_menu_str(datawin, buf);
     }
     add_menu_str(datawin, "");
     /* Basic info */
@@ -2471,12 +2511,12 @@ do_supplemental_item_info(struct obj *otmp)
     /* Statistics */
     add_menu_heading(datawin, "Statistics");
     if (otmp->oclass == WEAPON_CLASS || is_weptool(otmp)) {
-        Sprintf(buf, "Type: %s%sweapon", objects[otmp->otyp].oc_bimanual ? "two-handed " : "one-handed ",
-                                 objects[otmp->otyp].oc_finesse ? "finesse " : "");
+        Sprintf(buf, "Type: %sweapon", objects[otmp->otyp].oc_bimanual ? "two-handed " : "one-handed ");
         add_menu_str(datawin, buf);
         stringify_dmgval(buf, &gy.youmonst, otmp);
         add_menu_str(datawin, buf);
-        Sprintf(buf, "Adjusted Accuracy: %s%d",
+        Sprintf(buf, "Accuracy [%s]: %s%d",
+                get_hitbon_type(otmp) >= A_STR ? attr_name(get_hitbon_type(otmp)) : "No Scaling",
                 (weapon_hit_bonus(otmp) >= 0) ? "+" : "", weapon_hit_bonus(otmp));
         add_menu_str(datawin, buf);
     }

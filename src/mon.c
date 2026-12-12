@@ -1,4 +1,4 @@
-/* NetHack 5.0	mon.c	$NHDT-Date: 1781062909 2026/06/09 19:41:49 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.634 $ */
+/* $NHDT-Header: NetHack 5.0 mon.c 2026/11/02_21:05:17 NetHack-5.0:1.643 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Derek S. Ray, 2015. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -38,6 +38,7 @@ staticfn struct permonst *accept_newcham_form(struct monst *, int);
 staticfn void kill_eggs(struct obj *) NO_NNARGS;
 staticfn void pacify_guard(struct monst *);
 staticfn void erase_summons(struct monst *);
+staticfn boolean splatter_chance(struct monst *);
 
 extern const struct shclass shtypes[]; /* defined in shknam.c */
 
@@ -402,6 +403,7 @@ zombie_maker(struct monst *mon)
     case S_ZOMBIE:
         /* Z-class monsters that aren't actually zombies go here */
         if (pm == &mons[PM_GHOUL] || pm == &mons[PM_SKELETON]
+            || pm == &mons[PM_GHAST]
             || pm == &mons[PM_MOLDERING_HUSK])
             return FALSE;
         return TRUE;
@@ -736,7 +738,8 @@ make_corpse(struct monst *mtmp, unsigned int corpseflags)
         num = rndmonnum();
         if (touch_petrifies(&mons[num]))
             num = PM_ELF;
-        potion_splatter(x, y, POT_BLOOD, has_blood(&mons[num]) ? num : PM_HUMAN);
+        potion_splatter(x, y, POT_BLOOD,
+                        has_blood(&mons[num]) ? blood_index(&mons[num]) : PM_HUMAN);
         break;
     case PM_STONE_GOLEM:
         corpstatflags &= ~CORPSTAT_INIT;
@@ -823,7 +826,6 @@ make_corpse(struct monst *mtmp, unsigned int corpseflags)
     case PM_GIANT_SILVERFISH: case PM_QUEEN_BEE:
 
     case PM_QUIVERING_BLOB: case PM_ACID_BLOB: case PM_GELATINOUS_CUBE:
-    case PM_BLOB:
     case PM_CHICKATRICE: case PM_COCKATRICE: case PM_PYROLISK:
 
     case PM_JACKAL: case PM_FOX: case PM_COYOTE: case PM_WEREJACKAL:
@@ -845,12 +847,12 @@ make_corpse(struct monst *mtmp, unsigned int corpseflags)
 
     case PM_HOBBIT: case PM_DWARF: case PM_BUGBEAR: case PM_DWARF_LEADER:
     case PM_DWARF_RULER:
-    case PM_MIND_FLAYER: case PM_MASTER_MIND_FLAYER: case PM_MANES:
+    case PM_MIND_FLAYER: case PM_MASTER_MIND_FLAYER: case PM_SETH: case PM_MANES:
     case PM_HOMUNCULUS: case PM_IMP: case PM_LEMURE: case PM_QUASIT:
     case PM_BLOOD_IMP:
     case PM_TENGU: case PM_BLUE_JELLY: case PM_SPOTTED_JELLY:
     case PM_OCHRE_JELLY: case PM_KOBOLD: case PM_LARGE_KOBOLD:
-    case PM_KOBOLD_LEADER: case PM_KOBOLD_SHAMAN: case PM_LEPRECHAUN:
+    case PM_KOBOLD_LEADER: case PM_KOBOLD_SHAMAN: case PM_KROO: case PM_LEPRECHAUN:
     case PM_SMALL_MIMIC: case PM_LARGE_MIMIC: case PM_GIANT_MIMIC:
     case PM_BOULDERER:
     case PM_WOOD_NYMPH: case PM_WATER_NYMPH: case PM_MOUNTAIN_NYMPH:
@@ -866,7 +868,7 @@ make_corpse(struct monst *mtmp, unsigned int corpseflags)
 
     case PM_ROCK_MOLE: case PM_WOODCHUCK:
     case PM_MUSTELID: case PM_GIANT_MUSTELID: case PM_RAT_RULER:
-    case PM_CAVE_SPIDER: case PM_CENTIPEDE: case PM_GIANT_SPIDER:
+    case PM_CAVE_SPIDER: case PM_CENTIPEDE: case PM_SAND_SPIDER: case PM_GIANT_SPIDER:
     case PM_SCORPION:
     case PM_LURKER_ABOVE: case PM_TRAPPER: case PM_SPANNER:
     case PM_PONY: case PM_HORSE: case PM_WARHORSE:
@@ -912,7 +914,7 @@ make_corpse(struct monst *mtmp, unsigned int corpseflags)
     case PM_KOP_SERGEANT: case PM_KOP_LIEUTENANT: 
     case PM_KNIGHT_WATCH: case PM_KOP_KAPTAIN:
     case PM_LICH: case PM_DEMILICH:
-    case PM_MASTER_LICH: case PM_ARCH_LICH:
+    case PM_MASTER_LICH: case PM_ARCH_LICH: case PM_XERNIAX:
 
     case PM_RED_NAGA_HATCHLING: case PM_BLACK_NAGA_HATCHLING:
     case PM_GOLDEN_NAGA_HATCHLING: case PM_GUARDIAN_NAGA_HATCHLING:
@@ -922,6 +924,7 @@ make_corpse(struct monst *mtmp, unsigned int corpseflags)
     case PM_OGRE: case PM_OGRE_LEADER: case PM_OGRE_MAGE: case PM_OGRE_TYRANT:
 
     case PM_QUANTUM_MECHANIC: case PM_GENETIC_ENGINEER:
+    case PM_ALFRED_THE_ALFCHEMIST:
     case PM_RUST_MONSTER: case PM_DISENCHANTER:
     case PM_TRANSMUTER:
 
@@ -937,7 +940,8 @@ make_corpse(struct monst *mtmp, unsigned int corpseflags)
     case PM_XORN: case PM_MONKEY: case PM_APE: case PM_SKUNK_APE: case PM_OWLBEAR:
     case PM_YETI: case PM_CARNIVOROUS_APE: case PM_SASQUATCH:
 
-    case PM_MOLDERING_HUSK: case PM_GHOUL: case PM_SKELETON:
+    case PM_FROST: case PM_WASTE_WALKER: case PM_MOLDERING_HUSK: case PM_GHOUL:
+    case PM_GHAST: case PM_SKELETON:
 
     case PM_STRAW_GOLEM: case PM_FLESH_GOLEM:
     case PM_SAND_GOLEM:
@@ -952,7 +956,7 @@ make_corpse(struct monst *mtmp, unsigned int corpseflags)
     case PM_SOLDIER: case PM_SERGEANT: case PM_NURSE:
     case PM_SERVANT: case PM_HEAD_SERVANT:
     case PM_LIEUTENANT: case PM_CAPTAIN: case PM_WATCHMAN:
-    case PM_WATCH_CAPTAIN:
+    case PM_WATCH_CAPTAIN: case PM_HELLSTRIDER_VIRGIL:
 
     case PM_MEDUSA: case PM_WIZARD_OF_YENDOR: case PM_CROESUS:
     case PM_ILLUSION: case PM_POLTERGEIST: case PM_GHOST: case PM_SPECTRE:
@@ -1318,8 +1322,10 @@ m_calcdistress(struct monst *mtmp)
     /* gradually time out temporary problems */
     if (mtmp->mblinded && !--mtmp->mblinded)
         mtmp->mcansee = 1;
-    if (mtmp->mfrozen && !--mtmp->mfrozen)
+    if (mtmp->mfrozen && !--mtmp->mfrozen) {
         mtmp->mcanmove = 1;
+        mtmp->mtimed_sleep = 0;
+    }
     if (mtmp->mfleetim && !--mtmp->mfleetim)
         mtmp->mflee = 0;
 
@@ -1531,19 +1537,21 @@ m_consume_obj(struct monst *mtmp, struct obj *otmp)
     } else if (otmp == uchain) {
         unpunish(); /* frees uchain */
     } else {
-        boolean deadmimic, slimer;
-        int poly, grow, heal, eyes, mstone, vis = canseemon(mtmp);
-        int corpsenm = (otmp->otyp == CORPSE ? otmp->corpsenm : NON_PM);
-
-        deadmimic = (otmp->otyp == CORPSE && (corpsenm == PM_SMALL_MIMIC
-                                              || corpsenm == PM_LARGE_MIMIC
-                                              || corpsenm == PM_GIANT_MIMIC
-                                              || corpsenm == PM_BOULDERER));
-        slimer = (otmp->otyp == GLOB_OF_GREEN_SLIME);
+        short otyp = otmp->otyp;
+        int poly, grow, heal, eyes, mstone, vis = canseemon(mtmp),
+            corpsenm = ((otyp == CORPSE || otyp == EGG)
+                        ? otmp->corpsenm : NON_PM);
+        boolean deadmimic = (otyp == CORPSE
+                             && (corpsenm == PM_SMALL_MIMIC
+                                 || corpsenm == PM_LARGE_MIMIC
+                                 || corpsenm == PM_GIANT_MIMIC
+                                 || corpsenm == PM_BOULDERER)),
+                slimer = (otyp == GLOB_OF_GREEN_SLIME),
+                pyroegg = (otyp == EGG && corpsenm == PM_PYROLISK);
         poly = polyfood(otmp);
         grow = mlevelgain(otmp);
         heal = mhealup(otmp);
-        eyes = (otmp->otyp == CARROT);
+        eyes = (otyp == CARROT);
         mstone = mstoning(otmp);
         delobj(otmp); /* munch */
         if (poly || slimer) {
@@ -1572,9 +1580,9 @@ m_consume_obj(struct monst *mtmp, struct obj *otmp)
             mcureblindness(mtmp, canseemon(mtmp));
         if (ispet && deadmimic)
             quickmimic(mtmp);
-        if (otmp->otyp == EGG && corpsenm == PM_PYROLISK)
+        if (pyroegg)
             explode(mtmp->mx, mtmp->my, -11, d(3, 6), 0, EXPL_FIERY);
-        if (corpsenm != NON_PM)
+        if (otyp == CORPSE && corpsenm != NON_PM)
             mon_givit(mtmp, &mons[corpsenm]);
     }
 }
@@ -1738,6 +1746,9 @@ meatobj(struct monst *mtmp) /* for gelatinous cubes */
         /* lastly, edible items; yum! */
         } else {
             /* devour */
+            boolean pyroegg = (otmp->otyp == EGG
+                               && otmp->corpsenm == PM_PYROLISK);
+
             ++count;
             if (cansee(mtmp->mx, mtmp->my)) {
                 /* (see above; distant_name() sometimes has side-effects */
@@ -1759,6 +1770,9 @@ meatobj(struct monst *mtmp) /* for gelatinous cubes */
             ptr = mtmp->data;
             if (ptr != original_ptr)
                 return !ptr ? 2 : 1;
+            /* a pyrolisk egg's explosion can burn up otmp2, so stop */
+            if (pyroegg)
+                otmp2 = (struct obj *) 0;
         }
 
         /* Engulf & devour is instant, so don't set meating */
@@ -2581,6 +2595,11 @@ mm_2way_aggression(struct monst *magr, struct monst *mdef)
             : (In_W_tower(magr->mx, magr->my, &u.uz)
                || In_W_tower(mdef->mx, mdef->my, &u.uz)))
             return 0L;
+    }
+    /* Mergeable monsters will attempt to attack each other, resulting 
+       in merges. */
+    if (mergeable_pms(magr->data, mdef->data) && !magr->mspec_used) {
+        return (ALLOW_M | ALLOW_TM);
     }
     /* liches/zombies vs things that can be zombified
 
@@ -3442,26 +3461,6 @@ corpse_chance(
         }
         return FALSE;
     }
-    /* Handle nymphs returning to grass */
-    if (mdat == &mons[PM_WOOD_NYMPH]) {
-        if (cansee(mon->mx, mon->my) && !was_swallowed) {
-            pline_mon(mon, "%s body returns to the earth.",
-                      s_suffix(Monnam(mon)));
-            add_coating(mon->mx, mon->my, COAT_GRASS, 0);
-        }
-        return FALSE;
-    }
-
-    /* maybe leave behind some blood */
-    if (has_blood(mon->data) && !touch_petrifies(mon->data)
-        && !was_swallowed && rn2(4)) {
-        add_coating(mon->mx, mon->my, COAT_BLOOD, undead_to_corpse(mon->mnum));
-    }
-
-    /* Fungus spreads upon death. */
-    if (mdat->mlet == S_FUNGUS) {
-        spread_mold(mon->mx, mon->my, mdat);
-    }
 
     /* Gas spores always explode upon death */
     for (i = 0; i < NATTK; i++) {
@@ -3480,7 +3479,8 @@ corpse_chance(
                     There("is an explosion in your %s!", body_part(STOMACH));
                     Sprintf(svk.killer.name, "%s explosion",
                             s_suffix(pmname(mdat, Mgender(mon))));
-                    losehp(Maybe_Half_Phys(tmp), svk.killer.name,
+                    losehp(Maybe_Adjust_Phys(tmp, STRANGE_OBJECT),
+                           svk.killer.name,
                            KILLED_BY_AN);
                 } else {
                     You_hear("an explosion.");
@@ -3519,13 +3519,21 @@ corpse_chance(
 void
 mondied(struct monst *mdef)
 {
+    boolean do_splatter = FALSE;
     mondead(mdef);
     if (!DEADMONSTER(mdef))
         return; /* lifesaved */
 
+    /* maybe leave behind some blood */
+    if (!touch_petrifies(mdef->data)) {
+        do_splatter = splatter_chance((struct monst *) 0);
+        shed_blood(mdef->data, mdef->mx, mdef->my, do_splatter);
+    }
+
     /* this assumes that the dead monster's map coordinates remain accurate */
     if (corpse_chance(mdef, (struct monst *) 0, FALSE)
-        && (accessible(mdef->mx, mdef->my) || is_pool(mdef->mx, mdef->my)))
+        && (accessible(mdef->mx, mdef->my) || is_pool(mdef->mx, mdef->my))
+        && !do_splatter)
         (void) make_corpse(mdef, CORPSTAT_NONE);
 }
 
@@ -3772,7 +3780,9 @@ xkilled(
             nomsg = (xkill_flags & XKILL_NOMSG) != 0,
             skeletonize = ((xkill_flags & XKILL_SKELETONIZE) != 0
                             && has_bones(mtmp->data)),
-            nocorpse = (xkill_flags & XKILL_NOCORPSE) != 0,
+            do_splatter= splatter_chance(&gy.youmonst),
+            instagib = (xkill_flags & XKILL_INSTAGIB) != 0,
+            nocorpse = (do_splatter || (xkill_flags & XKILL_NOCORPSE) != 0),
             noconduct = (xkill_flags & XKILL_NOCONDUCT) != 0;
 
     /* potential pet message; always clear global flag */
@@ -3850,6 +3860,10 @@ xkilled(
     mdat = mtmp->data; /* note: mondead can change mtmp->data */
     mndx = monsndx(mdat);
 
+    /* maybe leave behind some blood */
+    if (!gs.stoned && !wasinside)
+        shed_blood(mdat, mtmp->mx, mtmp->my, do_splatter);
+
     if (gs.stoned) {
         gs.stoned = FALSE;
         goto cleanup;
@@ -3906,7 +3920,8 @@ xkilled(
                          && zombie_form(mtmp->data) != NON_PM);
             cadaver = make_corpse(mtmp,
                                     (burycorpse ? CORPSTAT_BURIED : CORPSTAT_NONE)
-                                        | (skeletonize ? CORPSTAT_SKELETONIZE : 0));
+                                        | (skeletonize ? CORPSTAT_SKELETONIZE : 0)
+                                        | (instagib ? CORPSTAT_INSTAGIB : 0));
             gz.zombify = FALSE; /* reset */
             if (burycorpse && cadaver && cansee(x, y) && !mtmp->minvis
                 && cadaver->where == OBJ_BURIED && !nomsg) {
@@ -3923,6 +3938,10 @@ xkilled(
         museum.mextra = 0;
         spoteffects(TRUE); /* poor man's expels() */
         mtmp = &museum; /* use the reference copy now */
+    }
+    if (instagib && !burycorpse && !wasinside) {
+        scatter(x, y, 5, MAY_DESTROY | MAY_HIT | MAY_FRACTURE
+                            | VIS_EFFECTS, (struct obj *) 0);
     }
     /* monster is gone, corpse or other object might now be visible */
     newsym(x, y);
@@ -4748,6 +4767,9 @@ normal_shape(struct monst *mon)
         unsigned mcan = mon->mcan;
 
         (void) newcham(mon, &mons[mcham], NC_SHOW_MSG);
+        /* reverting might have killed it */
+        if (DEADMONSTER(mon))
+            return;
         mon->cham = NON_PM;
         /* newcham() may uncancel a polymorphing monster; override that */
         if (mcan)
@@ -5803,6 +5825,9 @@ newcham(
     if (!(mtmp->misc_worn_check & W_ARMG))
         mselftouch(mtmp, "No longer petrify-resistant, ",
                    !svc.context.mon_moving);
+    /* a wielded cockatrice corpse petrifies the new form outright */
+    if (DEADMONSTER(mtmp))
+        return 1; /* polymorph itself succeeded */
     (void) maybe_set_terrain_effects(mtmp, olddata);
     check_gear_next_turn(mtmp);
 
@@ -6341,11 +6366,11 @@ adj_midbosses(void)
         pm->mflags3 &= ~M3_WANTSARTI;
         pm->mflags3 &= ~M3_WAITFORU;
         pm->mflags3 &= ~M3_CLOSE;
-        if (index <= PM_DARK_ONE) {
-            if (!(Role_if(PM_ROGUE) && index == roles[flags.rogvictim].ldrnum)) {
+        pm->msound = MS_SILENT;
+        if (index <= PM_DARK_ONE && Role_if(PM_TOURIST)) {
+            if (index == roles[flags.rogvictim].ldrnum) {
                 pm->geno &= ~G_NOGEN;
             }
-            pm->msound = MS_SILENT;
             pm->geno |= G_SQUAD;
             pm->geno |= G_LGROUP;
             pm->geno |= G_MIDBOSS;
@@ -6643,6 +6668,146 @@ meatpaper(struct monst *mtmp)
         }
     }
     return 0;
+}
+
+/* return the type of coating a monster sheds as blood */
+short
+blood_coat(struct permonst *pm)
+{
+    if (is_vampire(pm))
+        return COAT_BLOOD;
+    if (acidic(pm)
+        || pm == &mons[PM_WATER_ELEMENTAL]
+        || pm == &mons[PM_WATER_NYMPH]
+        || pm == &mons[PM_IRON_GOLEM])
+        return COAT_POTION;
+    if (pm->mlet == S_NYMPH)
+        return COAT_GRASS;
+    if (pm->mlet == S_FUNGUS)
+        return COAT_FUNGUS;
+    if (pm->mlet == S_MUMMY)
+        return COAT_ASHES;
+    if (nonliving(pm) || mindless(pm) || unsolid(pm) || amorphous(pm))
+        return 0;
+    return COAT_BLOOD;
+}
+
+/* return the index of the blood or potion shed by a monster */
+int
+blood_index(struct permonst *pm)
+{
+    if (acidic(pm))
+        return POT_ACID;
+    if (pm == &mons[PM_WATER_ELEMENTAL]
+        || pm == &mons[PM_WATER_NYMPH])
+        return POT_WATER;
+    if (pm == &mons[PM_IRON_GOLEM])
+        return POT_OIL;
+    return genus(pm->pmidx, 0);
+}
+
+/* cause bloodshed of a particular monster type at a location */
+void
+shed_blood(struct permonst *pm, coordxy x, coordxy y, boolean splatter)
+{
+    short coat = blood_coat(pm);
+    int coat_index = blood_index(pm);
+
+    /* If cannot shed blood then do not bleed */
+    if (!coat)
+        return;
+
+    /* Blobs always splatter */
+    if (pm->mlet == S_BLOB)
+        splatter = TRUE;
+
+    if (coat == COAT_POTION) {
+        splatter ? potion_splatter(x, y, coat_index, 0)
+                    : floor_spillage(x, y, coat_index, 0);
+    } else if (coat == COAT_BLOOD) {
+        splatter ? potion_splatter(x, y, POT_BLOOD, 0)
+                    : floor_spillage(x, y, POT_BLOOD, coat_index);
+    } else {
+        add_coating(x, y, coat, coat_index);
+    }
+}
+
+/* chance of monster splattering everywhere */
+staticfn boolean
+splatter_chance(struct monst *magr)
+{
+    boolean is_u = (magr == &gy.youmonst);
+    struct obj *weapon;
+    int ret = 0;
+
+    if (!magr)
+        return FALSE;
+
+    weapon = (is_u) ? uwep : MON_WEP(magr);
+    if (weapon && is_pulping_weapon(weapon)) {
+        ret += 20;
+        if (is_u)
+            ret += (P_SKILL(P_HAMMER) * 5);
+    }
+    if (is_u) {
+        if ((Upolyd && strongmonst(gy.youmonst.data))
+            || ACURR(A_STR) >= STR19(25))
+            ret += 5;
+        if (Role_if(PM_CAVE_DWELLER))
+            ret += 10;
+    } else {
+        if (strongmonst(magr->data))
+            ret += 20;
+    }
+    return rn2(100) < ret;
+}
+
+/* Increments bleeding time unless xtime is zero. */
+void
+make_bleeding(long xtime, boolean talk)
+{
+    long old = HBleeding;
+
+    if (Unaware)
+        talk = FALSE;
+
+    if (xtime == 0L) {
+        set_itimeout(&HBleeding, xtime);
+    } else {
+        incr_itimeout(&HBleeding, xtime);
+        if (xtime > 0 && old && Bleeding)
+            pline("Your bleeding worsens.");
+    }
+    if ((xtime != 0L) ^ (old != 0L)) {
+        disp.botl = TRUE;
+        if (talk) {
+            You(old && !Bleeding ? "stop bleeding."
+                             : "start bleeding.");
+        }
+    }
+}
+
+/* Make a monster start bleeding if possible. */
+void
+make_mbleeding(struct monst *mon)
+{
+    if (!blood_coat(mon->data))
+        return;
+    mon->mbleeding = 1;
+}
+
+/* Merge two similar monsters into a single one. Essentially the
+   reverse of cloning a monster. */
+void
+merge_monsters(struct monst *magr, struct monst *mdef)
+{
+    if (canseemon(magr))
+        pline("%s merges with %s.", Monnam(magr), mon_nam(mdef));
+    mdef->mhp += magr->mhp;
+    if (mdef->mhp > mdef->mhpmax)
+        mdef->mhpmax = mdef->mhp;
+    mongone(magr);
+    grow_up(mdef, (struct monst *) 0);
 }
 /* cleanup for 'onefile' processing */
 #undef LEVEL_SPECIFIC_NOCORPSE

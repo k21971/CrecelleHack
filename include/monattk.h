@@ -1,4 +1,4 @@
-/* NetHack 5.0	monattk.h	$NHDT-Date: 1781973083 2026/06/20 16:31:23 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.23 $ */
+/* $NHDT-Header: NetHack 5.0 monattk.h 2026/06/20_22:26:43 NetHack-5.0:1.25 $ */
 /* NetHack may be freely redistributed.  See license for details. */
 /* Copyright 1988, M. Stephenson */
 
@@ -90,6 +90,7 @@ static const char *const mattk_names[] = { MATK_LIST };
     MAD(AD_WORM, "spam mail"), \
     MAD(AD_HONY, "spread honey"), \
     MAD(AD_SOAK, "soak"), \
+    MAD(AD_BLED, "bleeding wound"), \
     MAD(AD_TLAW, "teleport away"), \
     MAD(AD_CLRC, "clerical"), \
     MAD(AD_SPEL, "arcane"), \

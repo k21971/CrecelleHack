@@ -1,4 +1,4 @@
-/* NetHack 5.0	mhitu.c	$NHDT-Date: 1781973054 2026/06/20 16:30:54 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.347 $ */
+/* $NHDT-Header: NetHack 5.0 mhitu.c 2026/06/20_22:26:43 NetHack-5.0:1.349 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2012. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -769,12 +769,12 @@ mattacku(struct monst *mtmp)
 
     /* monster might attempt a trip to gain an advantage */
     if (!ranged && (is_tripper(mtmp->data) 
-          || (MON_WEP(mtmp) && is_tripweapon(MON_WEP(mtmp))))
+          || (MON_WEP(mtmp) && weapon_trips(MON_WEP(mtmp))))
         && !Prone && !Flying && !Levitation && !u.usteed
         && is_trippable(&gy.youmonst) && (u.uhp > mtmp->m_lev)
         && !rn2((10 - u.uac > mtmp->m_lev) ? 20 : 100)) {
         trip_monster(mtmp, &gy.youmonst,
-                    (MON_WEP(mtmp) && is_tripweapon(MON_WEP(mtmp)))
+                    (MON_WEP(mtmp) && weapon_trips(MON_WEP(mtmp)))
                         ? MON_WEP(mtmp) : (struct obj *) 0);
         return 0;
     }
@@ -971,6 +971,7 @@ mattacku(struct monst *mtmp)
                     thrwmu(mtmp);
             } else {
                 int hittmp = 0;
+                mon_currwep = MON_WEP(mtmp);
 
                 /* Rare but not impossible.  Normally the monster
                  * wields when 2 spaces away, but it can be
@@ -981,6 +982,13 @@ mattacku(struct monst *mtmp)
                     /* mon_wield_item resets weapon_check as appropriate */
                     if (mon_wield_item(mtmp) != 0)
                         break;
+                }
+                if (uwep && is_parrying_weapon(uwep) && canseemon(mtmp)
+                    && mon_currwep && is_sword(mon_currwep) && !Confusion
+                    && !Prone
+                    && weapon_skill_activation(&gy.youmonst, uwep)) {
+                    You("parry %s's blade with your %s.", mon_nam(mtmp), xname(uwep));
+                    break;
                 }
                 if (foundyou) {
                     mon_currwep = MON_WEP(mtmp);
@@ -1386,6 +1394,8 @@ gulpmu(struct monst *mtmp, struct attack *mattk)
     struct obj *otmp2, *nextobj;
     int i;
     boolean physical_damage = FALSE;
+    enum gulpsituations { gulp_neither, gulp_engulfed, gulp_being_digested };
+    enum gulpsituations gulpsituation = gulp_engulfed;
 
     if (!u.uswallow) { /* swallows you */
         int omx = mtmp->mx, omy = mtmp->my;
@@ -1511,6 +1521,7 @@ gulpmu(struct monst *mtmp, struct attack *mattk)
     switch (mattk->adtyp) {
     case AD_DGST:
         physical_damage = TRUE;
+        gulpsituation = gulp_being_digested;
         if (Slow_digestion) {
             /* Messages are handled below */
             u.uswldtim = 0;
@@ -1663,13 +1674,16 @@ gulpmu(struct monst *mtmp, struct attack *mattk)
     }
 
     if (physical_damage) {
-        /* same damage reduction for AC as in hitmu */
-        if (u.uac < 0)
-            tmp -= rnd(-u.uac);
-        if (tmp < 0)
-            tmp = 1;
-
-        tmp = Maybe_Half_Phys(tmp);
+        /* don't undo the settings above related to
+         * slow digestion and total digestion */
+        if (gulpsituation != gulp_being_digested) {
+            /* same damage reduction for AC as in hitmu */
+            if (u.uac < 0)
+                tmp -= rnd(-u.uac);
+            if (tmp < 0)
+                tmp = 1;
+        }
+        tmp = Maybe_Adjust_Phys(tmp, STRANGE_OBJECT);
     }
 
     gm.mswallower = mtmp; /* match gulpmm() */
@@ -1963,7 +1977,12 @@ gazemu(struct monst *mtmp, struct attack *mattk)
                 pline_mon(mtmp, "%s attacks you with a fiery gaze!",
                           Monnam(mtmp));
                 stop_occupation();
-                if (how_resistant(FIRE_RES) < 100) {
+                if (how_resistant(FIRE_RES) >= 200) {
+                    shieldeff(u.ux, u.uy);
+                    You_feel("pleasantly warm");
+                    monstseesu(M_SEEN_FIRE);
+                    dmg = resist_reduce(dmg, FIRE_RES);
+                } else if (how_resistant(FIRE_RES) >= 100) {
                     shieldeff(u.ux, u.uy);
                     pline_The("fire doesn't feel hot!");
                     monstseesu(M_SEEN_FIRE);
@@ -1983,6 +2002,30 @@ gazemu(struct monst *mtmp, struct attack *mattk)
                 if (dmg)
                     mdamageu(mtmp, dmg);
             }
+        }
+        break;
+    case AD_COLD:
+        if (mcanseeu && !mtmp->mspec_used && !cancelled && rn2(5)) {
+            int dmg = d(2, 6);
+            pline_mon(mtmp, "%s attacks you with a soul-chilling glare!", Monnam(mtmp));
+            stop_occupation();
+            if (how_resistant(COLD_RES) >= 200) {
+                shieldeff(u.ux, u.uy);
+                You_feel("pleasantly cool");
+                monstseesu(M_SEEN_COLD);
+                dmg = resist_reduce(dmg, COLD_RES);
+            } else if (how_resistant(COLD_RES) >= 100) {
+                shieldeff(u.ux, u.uy);
+                You_feel("a chill.");
+                monstseesu(M_SEEN_COLD);
+                ugolemeffects(AD_FIRE, d(12, 6));
+                dmg = 0;
+            } else {
+                dmg = resist_reduce(dmg, COLD_RES);
+                monstunseesu(M_SEEN_COLD);
+            }
+            if (dmg)
+                mdamageu(mtmp, dmg);
         }
         break;
 #ifdef PM_BEHOLDER /* work in progress */
@@ -2362,7 +2405,8 @@ doseduce(struct monst *mon)
             You_feel("exhausted.");
             exercise(A_STR, FALSE);
             tmp = rn1(10, 6);
-            losehp(Maybe_Half_Phys(tmp), "exhaustion", KILLED_BY);
+            losehp(Maybe_Adjust_Phys(tmp, STRANGE_OBJECT), "exhaustion",
+                   KILLED_BY);
             break;
         } /* case 4 */
         } /* switch */

@@ -1,4 +1,4 @@
-/* NetHack 5.0	mthrowu.c	$NHDT-Date: 1781973057 2026/06/20 16:30:57 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.192 $ */
+/* $NHDT-Header: NetHack 5.0 mthrowu.c 2026/08/07_12:46:53 NetHack-5.0:1.195 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Pasi Kallinen, 2016. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -9,6 +9,7 @@ staticfn int monmulti(struct monst *, struct obj *, struct obj *);
 staticfn void monshoot(struct monst *, struct obj *, struct obj *);
 staticfn boolean ucatchgem(struct obj *, struct monst *);
 staticfn boolean u_catch_thrown_obj(struct obj *);
+staticfn boolean u_deflect_thrown_obj(struct obj *);
 staticfn const char *breathwep_name(int);
 staticfn boolean drop_throw(struct obj *, boolean, coordxy, coordxy);
 staticfn boolean blocking_terrain(coordxy, coordxy);
@@ -118,6 +119,7 @@ thitu(
         /* Hack for oprop hits */
         if (obj && (obj->oprop || obj->oartifact)) {
             (void) artifact_hit((struct monst *) 0, &gy.youmonst, obj, &dam, rn1(18, 2));
+            losehp(dam, knm, kprefix);
             return 1;
         }
 
@@ -571,6 +573,21 @@ u_catch_thrown_obj(struct obj *otmp)
     return FALSE;
 }
 
+staticfn boolean
+u_deflect_thrown_obj(struct obj *otmp)
+{
+    if (Blind || Confusion || Stunned || Fumbling || Unaware
+        || otmp->oclass == VENOM_CLASS)
+        return FALSE;
+    if (uwep && is_deflecting_weapon(uwep)
+        && weapon_skill_activation(&gy.youmonst, uwep)) {
+        You("deflect the %s!", simpleonames(otmp));
+        place_object(otmp, u.ux, u.uy);
+        return TRUE;
+    }
+    return FALSE;
+}
+
 #define MT_FLIGHTCHECK(pre,forcehit) \
     (/* missile hits edge of screen */                                 \
      !isok(gb.bhitpos.x + dx, gb.bhitpos.y + dy)                       \
@@ -717,6 +734,8 @@ m_throw(
 
             if (!tethered_weapon && u_catch_thrown_obj(singleobj))
                 break;
+            if (!tethered_weapon && u_deflect_thrown_obj(singleobj))
+                break;
 
             if (singleobj->oclass == POTION_CLASS) {
                 potionhit(&gy.youmonst, singleobj, POTHIT_MONST_THROW);
@@ -762,7 +781,7 @@ m_throw(
                     if (dam < 1)
                         dam = 1;
                     if (singleobj->otyp != ACID_VENOM)
-                        dam = Maybe_Half_Phys(dam);
+                        dam = Maybe_Adjust_Phys(dam, singleobj->otyp);
                     if (singleobj->oprop)
                         oprop_effects_pre(mon, &gy.youmonst, singleobj);
                     hitu = thitu(hitv, dam, &singleobj, (char *) 0);
@@ -1272,7 +1291,7 @@ thrwmu(struct monst *mtmp)
 
         if (otmp->oprop)
             oprop_effects_pre(mtmp, &gy.youmonst, otmp);
-        (void) thitu(hitv, Maybe_Half_Phys(dam), &otmp, (char *) 0);
+        (void) thitu(hitv, Maybe_Adjust_Phys(dam, otmp->otyp), &otmp, (char *) 0);
         stop_occupation();
         return;
     } else if ((arw = autoreturn_weapon(otmp)) != 0 && !mwelded(otmp)) {
@@ -1564,7 +1583,8 @@ hits_bars(
             hits = (obj_type != SKELETON_KEY && obj_type != LOCK_PICK
                     && obj_type != CREDIT_CARD && obj_type != TALLOW_CANDLE
                     && obj_type != WAX_CANDLE && !is_glasses(otmp)
-                    && obj_type != PEA_WHISTLE && obj_type != MAGIC_WHISTLE);
+                    && obj_type != PEA_WHISTLE && obj_type != MAGIC_WHISTLE
+                    && obj_type != MASTER_KEY);
             break;
         case ROCK_CLASS: /* includes boulder */
             if (obj_type != STATUE || mons[otmp->corpsenm].msize > MZ_TINY)

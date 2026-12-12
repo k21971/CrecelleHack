@@ -1,4 +1,4 @@
-/* NetHack 5.0	obj.h	$NHDT-Date: 1781973084 2026/06/20 16:31:24 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.131 $ */
+/* $NHDT-Header: NetHack 5.0 obj.h 2026/06/20_22:26:43 NetHack-5.0:1.133 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Michael Allison, 2006. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -137,6 +137,7 @@ struct obj {
     Bitfield(oerodeproof, 1); /* erodeproof weapon/armor */
     Bitfield(olocked, 1);     /* object is locked */
     Bitfield(obroken, 1);     /* lock has been broken */
+#define hunk_o_food obroken /* a hunk of a corpse from an explosion 1*/
 #define degraded_horn obroken /* unicorn horn will poly to non-magic */
     Bitfield(otrapped, 1);    /* container is trapped */
 /* or accidental tripped rolling boulder trap */
@@ -176,8 +177,10 @@ struct obj {
 #define spestudied usecount /* # of times a spellbook has been studied */
 #define wishedfor usecount  /* flag for hold_another_object() if from wish */
 #define gemtype usecount    /* index of the type of gemstone for gemstone items */
+    char altmode;           /* weapon in an alternate mode of some kind (stance, etc.) */
     unsigned oeaten;        /* nutrition left in food, if partly eaten */
-    int oprop;              /* The oprop of the item */
+    short oprop;              /* The oprop of the item */
+    int tuner_slots;        /* Number of slots for tuners */
     long age;               /* creation date */
     long owornmask;        /* bit mask indicating which equipment slot(s) an
                             * item is worn in [by hero or by monster; could
@@ -292,7 +295,7 @@ struct obj {
                  || objects[(o)->otyp].oc_material == LODEN))   \
          && (o)->oclass != RING_CLASS)
 /* can be used for trip attempts */
-#define is_tripweapon(otmp) \
+#define weapon_trips(otmp) \
     ((otmp->oclass == WEAPON_CLASS || otmp->oclass == TOOL_CLASS) \
      && (objects[otmp->otyp].oc_skill == P_POLEARMS \
         || objects[otmp->otyp].oc_skill == P_WHIP \
@@ -410,6 +413,7 @@ struct obj {
 /* Light sources */
 #define Is_candle(otmp) \
     (otmp->otyp == TALLOW_CANDLE || otmp->otyp == WAX_CANDLE)
+#define candle_max_burn_time(o) (20L * (long) objects[(o)->otyp].oc_cost)
 #define MAX_OIL_IN_FLASK 400 /* maximum amount of oil in a potion of oil */
 
 /* age field of this is relative age rather than absolute; does not include
@@ -441,7 +445,8 @@ struct obj {
 /* special stones */
 #define is_graystone(obj)                                 \
     ((obj)->otyp == LUCKSTONE || (obj)->otyp == LOADSTONE \
-     || (obj)->otyp == FLINT || (obj)->otyp == TOUCHSTONE)
+     || (obj)->otyp == FLINT || (obj)->otyp == TOUCHSTONE \
+     || (obj)->otyp == YENDORIAN_LOCKSTONE)
 
 /* worthless glass -- assumes all GLASS * are worthless glass */
 #define is_worthless_glass(obj) \
@@ -483,6 +488,67 @@ struct obj {
     (humanoid(mptr) && (mptr)->msize >= MZ_SMALL && (mptr)->msize <= MZ_HUGE \
      && !noncorporeal(mptr) && (mptr)->mlet != S_CENTAUR                     \
      && (mptr) != &mons[PM_WINGED_GARGOYLE] && (mptr) != &mons[PM_MARILITH])
+
+#define is_tunable(o) ((o)->oclass == WEAPON_CLASS || (o)->oclass == ARMOR_CLASS \
+                        || is_weptool(o))
+#define has_oprop(o, prop) (((o)->oprop & oprops[prop].bits) != 0)
+
+/* weapon skills */
+/* Longsword stances */
+#define STANCE_DEFLECT 1
+#define STANCE_PARRY 2
+#define STANCE_BLEED 3
+#define STANCE_MAX 4
+
+#define is_bleeding_weapon(otmp)                 \
+    (otmp->oclass == WEAPON_CLASS                \
+     && (objects[otmp->otyp].oc_skill == P_KNIFE \
+            || otmp->altmode == STANCE_BLEED    \
+            || otmp->oartifact == ART_BLOODLINE))
+#define is_pulping_weapon(otmp)                  \
+    (otmp->oclass == WEAPON_CLASS                \
+     && objects[otmp->otyp].oc_skill == P_HAMMER)
+#define is_flaying_weapon(otmp)                  \
+    (otmp->oclass == WEAPON_CLASS                \
+     && objects[otmp->otyp].oc_skill == P_SHORT_SWORD)
+#define is_backstab_weapon(otmp)                 \
+    (otmp->oclass == WEAPON_CLASS                \
+     && objects[otmp->otyp].oc_skill == P_DAGGER)
+#define is_otg_weapon(otmp)                      \
+    (otmp->oclass == WEAPON_CLASS                \
+     && objects[otmp->otyp].oc_skill == P_MACE)
+#define is_knockdown_weapon(otmp)                 \
+    ((otmp->oclass == WEAPON_CLASS                \
+      && objects[otmp->otyp].oc_skill == P_FLAIL) \
+      || otmp->otyp == SHEPHERD_S_CROOK)
+#define is_knockback_weapon(otmp)                 \
+    ((otmp->oclass == WEAPON_CLASS                \
+      && objects[otmp->otyp].oc_skill == P_TWO_HANDED_SWORD))
+#define is_defensive_weapon(otmp)                 \
+    (otmp->oclass == WEAPON_CLASS                 \
+     && objects[otmp->otyp].oc_skill == P_QUARTERSTAFF)
+#define is_skewering_weapon(otmp)                 \
+    (otmp->oclass == WEAPON_CLASS                 \
+     && objects[otmp->otyp].oc_skill == P_SPEAR)
+#define is_cleaving_weapon(otmp)                  \
+    (otmp->oclass == WEAPON_CLASS                 \
+     && objects[otmp->otyp].oc_skill == P_AXE)
+#define is_loosening_weapon(otmp)                 \
+    (is_weptool(otmp) && objects[otmp->otyp].oc_skill == P_PICK_AXE)
+#define is_parrying_weapon(otmp)                  \
+    (otmp->oclass == WEAPON_CLASS                 \
+     && (objects[otmp->otyp].oc_skill == P_SABER || otmp->altmode == STANCE_PARRY))
+#define is_stunning_weapon(otmp)                  \
+    (otmp->oclass == WEAPON_CLASS                 \
+     && objects[otmp->otyp].oc_skill == P_CLUB)
+#define is_lowhp_weapon(otmp)                     \
+    (is_weptool(otmp) && objects[otmp->otyp].oc_skill == P_UNICORN_HORN)
+#define is_deflecting_weapon(otmp)                \
+    (otmp->oclass == WEAPON_CLASS                 \
+     && (objects[otmp->otyp].oc_skill == P_BROAD_SWORD || otmp->altmode == STANCE_DEFLECT))
+#define is_stance_weapon(otmp)                    \
+    (otmp->oclass == WEAPON_CLASS                 \
+     && objects[otmp->otyp].oc_skill == P_LONG_SWORD)
 
 /* Flags for get_obj_location(). */
 #define CONTAINED_TOO 0x1

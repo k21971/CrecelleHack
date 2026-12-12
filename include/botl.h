@@ -1,4 +1,4 @@
-/* NetHack 5.0  botl.h  $NHDT-Date: 1781973077 2026/06/20 16:31:17 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.45 $ */
+/* $NHDT-Header: NetHack 5.0 botl.h 2026/06/20_16:31:17 NetHack-5.0:1.48 $ */
 /* Copyright (c) Michael Allison, 2003                            */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -98,7 +98,7 @@ enum blconditions {
     bl_woundedl,
     bl_holding,
     bl_prone,
-    bl_wet,
+    bl_bleed,
 
     CONDITION_COUNT
 };
@@ -137,7 +137,7 @@ enum blconditions {
 #define BL_MASK_WOUNDEDL     0x10000000L
 #define BL_MASK_HOLDING      0x20000000L
 #define BL_MASK_PRONE        0x40000000L
-#define BL_MASK_WET          0x80000000L
+#define BL_MASK_BLEEDING     0x80000000L
 #define BL_MASK_BITS            30 /* number of mask bits that can be set */
 /* clang-format on */
 

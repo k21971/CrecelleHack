@@ -1,4 +1,4 @@
--- NetHack mines minend-3.lua	$NHDT-Date: 1781994884 2026/06/20 22:34:44 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.3 $
+-- $NHDT-Header: NetHack 5.0 minend-3.lua 2026/06/20_22:35:38 NetHack-5.0:1.5 $
 --	Copyright (c) 1989-95 by Jean-Christophe Collet
 --	Copyright (c) 1991-95 by M. Stephenson
 -- NetHack may be freely redistributed.  See license for details.
@@ -32,6 +32,10 @@ des.map({ halign = "center", valign = "bottom", map = [[
 
 local place = { {1,15},{68,6},{1,13} }
 shuffle(place)
+
+-- Shortcut to Medusa's Island
+des.object({ id = "statue", x=14, y=08, contents=0 })
+des.ladder({x=14, y=08, dir="down", dnum = nh.dname_to_dnum("The Dungeons of Doom"), dlevel = nh.find_level("medusa")})
 
 des.non_diggable(selection.area(67,3,73,7))
 des.non_diggable(selection.area(0,12,2,16))

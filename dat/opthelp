@@ -3,7 +3,6 @@ default values in [].)
 
 Boolean Crecelle Options
 altstarts               gnomes start in gnomish mines              [True]
-anacrusis_fade          anacrusis song fade rate in turns/seconds  [False]
 anacrusis_rt            anacrusis voice fades in real time         [False]
 biome_overview          displays dungeon biome in overview         [False]
 bold_coatings           indicate coated areas using bold           [True]
@@ -23,6 +22,7 @@ obscure_role_obj_names  disable role-specific object names         [False]
 perfect_bestiary        enable perfect monster knowledge           [False]
 player_sized_wishes     wishes are player sized by default         [True]
 shorten_buc             shortens buc text to +/-                   [False]
+showtuning              display tuning slots of objects            [True]
 
 
 Compound Crecelle Options

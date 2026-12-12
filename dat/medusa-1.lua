@@ -1,4 +1,4 @@
--- NetHack medusa medusa-1.lua	$NHDT-Date: 1781994882 2026/06/20 22:34:42 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.5 $
+-- $NHDT-Header: NetHack 5.0 medusa-1.lua 2026/10/05_16:04:29 NetHack-5.0:1.10 $
 --	Copyright (c) 1989 by Jean-Christophe Collet
 --	Copyright (c) 1990, 1991 by M. Stephenson
 -- NetHack may be freely redistributed.  See license for details.
@@ -33,6 +33,9 @@ des.map([[
 }}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}
 }}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}
 ]]);
+
+-- Shortcut to Mine's End
+des.ladder({x=57, y=17, dir="up", dnum = nh.dname_to_dnum("The Gnomish Mines"), dlevel = nh.find_level("minend")})
 -- Dungeon Description
 des.region(selection.area(00,00,74,19),"lit")
 des.region(selection.area(31,07,45,07),"unlit")
@@ -104,7 +107,7 @@ des.monster({ id = "Medusa", x=36,y=10, asleep=1 })
 des.monster("giant eel",11,06)
 des.monster("giant eel",23,13)
 des.monster("giant eel",29,02)
-des.monster("jellyfish",02,02)
+des.monster("jellyfish",03,02)
 des.monster("jellyfish",00,08)
 des.monster("jellyfish",04,18)
 des.monster("water troll",51,03)

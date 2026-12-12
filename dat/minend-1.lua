@@ -1,4 +1,4 @@
--- NetHack mines minend-1.lua	$NHDT-Date: 1781994883 2026/06/20 22:34:43 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.4 $
+-- $NHDT-Header: NetHack 5.0 minend-1.lua 2026/06/20_22:35:38 NetHack-5.0:1.6 $
 --	Copyright (c) 1989-95 by Jean-Christophe Collet
 --	Copyright (c) 1991-95 by M. Stephenson
 -- NetHack may be freely redistributed.  See license for details.
@@ -34,6 +34,10 @@ des.map([[
 -- Dungeon Description
 local place = { {08,16},{13,07},{21,08},{41,14},{50,04},{50,16},{66,01} }
 shuffle(place)
+
+-- Shortcut to Medusa's Island
+des.object({ id = "statue", coord=place[6], contents=0 })
+des.ladder({coord=place[6], dir="down", dnum = nh.dname_to_dnum("The Dungeons of Doom"), dlevel = nh.find_level("medusa")})
 
 -- make the entry chamber a real room; it affects monster arrival
 des.region({ region={26,01,32,01}, lit=0, type="ordinary", irregular=1, arrival_room=true })

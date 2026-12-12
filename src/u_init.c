@@ -1,4 +1,4 @@
-/* NetHack 5.0	u_init.c	$NHDT-Date: 1781973071 2026/06/20 16:31:11 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.127 $ */
+/* $NHDT-Header: NetHack 5.0 u_init.c 2026/06/20_22:26:43 NetHack-5.0:1.129 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2017. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -15,7 +15,7 @@ struct trobj {
 };
 
 staticfn long trquan(const struct trobj *);
-staticfn struct obj *ini_inv_mkobj_filter(int, boolean);
+staticfn int ini_inv_mkobj_filter(int, boolean);
 staticfn short ini_inv_obj_substitution(const struct trobj *,
                                         struct obj *) NONNULLPTRS;
 staticfn boolean ini_inv_adjust_obj(const struct trobj *,
@@ -134,7 +134,7 @@ static const struct trobj Rogue[] = {
     { DAGGER, 0, WEAPON_CLASS, 6, 15, 0 },
     { ARMOR, 1, ARMOR_CLASS, 1, 1, UNDEF_BLESS },
     { POT_SICKNESS, 0, POTION_CLASS, 1, 1, 0 },
-    { LOCK_PICK, 0, TOOL_CLASS, 10, 12, 0 },
+    { MASTER_KEY, 0, TOOL_CLASS, 1, 1, 0 },
     { SACK, 0, TOOL_CLASS, 1, 1, 0 },
     { 0, 0, 0, 0, 0, 0 }
 };
@@ -231,7 +231,7 @@ static const struct trobj Darts[] =
     { { DART, 0, WEAPON_CLASS, 12, 15, 0 },
       { 0, 0, 0, 0, 0, 0 } };
 static const struct trobj Resizing[] =
-    { { RESIZING_KIT, 3, TOOL_CLASS, 1, 1, 0 },
+    { { RESIZING_KIT, 5, TOOL_CLASS, 1, 1, 0 },
       { 0, 0, 0, 0, 0, 0 } };
 static const struct trobj Veggies[] =
     { { APPLE, 0, FOOD_CLASS, 10, 10, 0 },
@@ -856,10 +856,9 @@ u_init_role(void)
        this later) */
     knows_object(POT_WATER, FALSE);
 
-    gn.nocreate = STRANGE_OBJECT;
-    gn.nocreate2 = STRANGE_OBJECT;
-    gn.nocreate3 = STRANGE_OBJECT;
-    gn.nocreate4 = STRANGE_OBJECT;
+    for (i = 0; i < SIZE(gn.nocreate); ++i)
+        gn.nocreate[i] = STRANGE_OBJECT;
+    /* gn.nocreate[0] is not used */
 }
 
 /* race-specific initializations, same restrictions as u_init_role */
@@ -872,6 +871,11 @@ u_init_race(void)
         break;
     
     case PM_ANACRUSIS:
+        knows_object(DRUM_OF_EARTHQUAKE, FALSE);
+        const struct trobj Harp[] =
+                { { HARP, 0, TOOL_CLASS, 1, 1, 0 },
+                  { 0, 0, 0, 0, 0, 0 } };
+        ini_inv(Harp);
         knows_object(FLUTE, FALSE);
         knows_object(MAGIC_FLUTE, FALSE);
         knows_object(TOOLED_HORN, FALSE);
@@ -883,7 +887,6 @@ u_init_race(void)
         knows_object(ACOUSTIC_GUITAR, FALSE);
         knows_object(ELECTRIC_GUITAR, FALSE);
         knows_object(LEATHER_DRUM, FALSE);
-        knows_object(DRUM_OF_EARTHQUAKE, FALSE);
         break;
 
     case PM_ELF:
@@ -926,6 +929,11 @@ u_init_race(void)
         knows_object(DWARVISH_CHAIN_MAIL, FALSE);
         knows_object(DWARVISH_CLOAK, FALSE);
         knows_object(DWARVISH_ROUNDSHIELD, FALSE);
+        /* Recognize things that help with finding gold */
+        knows_object(SCR_GOLD_DETECTION, FALSE);
+        knows_object(SPE_DETECT_TREASURE, FALSE);
+        /* Dwarves love booze */
+        knows_object(POT_BOOZE, FALSE);
         break;
 
     case PM_KOBOLD:
@@ -936,6 +944,11 @@ u_init_race(void)
     case PM_GNOME:
         ini_inv(Resizing);
         knows_object(GNOMISH_POINTY_HAT, FALSE);
+        
+        const struct trobj GnomeBook[] =
+            { { UNDEF_TYP, UNDEF_SPE, SPBOOK_CLASS, 1, 1, UNDEF_BLESS },
+                { 0, 0, 0, 0, 0, 0 } };
+        ini_inv(GnomeBook);
         break;
 
     case PM_ORC:
@@ -1074,6 +1087,7 @@ u_init_misc(void)
     u.uevent.uopened_dbridge = 0;
     u.uevent.udemigod = 0;              /* not a demi-god yet... */
     u.uevent.amulet_wish = 0;
+    u.uevent.uopened_mines_shortcut = 0;
     u.udg_cnt = 0;
     u.mh = u.mhmax = u.mtimedone = 0;
     u.uz.dnum = u.uz0.dnum = 0;
@@ -1117,7 +1131,7 @@ u_init_misc(void)
      *  For now, everyone starts out with a night vision range of 1 and
      *  their xray_range disabled.
      */
-    u.nv_range = 1;
+    u.nv_range = Race_if(PM_ELF) ? 2 : 1;
     u.xray_range = -1;
     u.unblind_telepat_range = -1;
 
@@ -1217,11 +1231,10 @@ trquan(const struct trobj *trop)
     return trop->trquan_min + rn2(trop->trquan_max - trop->trquan_min + 1);
 }
 
-/* create random object of certain class, filtering out too powerful items */
-staticfn struct obj *
+/* choose random type of object of certain class, filtering out too powerful items */
+int
 ini_inv_mkobj_filter(int oclass, boolean got_level1_spellbook)
 {
-    struct obj *obj;
     int otyp, trycnt = 0;
 
     /*
@@ -1234,12 +1247,10 @@ ini_inv_mkobj_filter(int oclass, boolean got_level1_spellbook)
      * one will immediately read it and use the iron ball as a
      * weapon.)
      */
-    obj = mkobj(oclass, FALSE);
-    otyp = obj->otyp;
-
-    while (otyp == WAN_WISHING || otyp == gn.nocreate
-           || otyp == gn.nocreate2 || otyp == gn.nocreate3
-           || otyp == gn.nocreate4 || otyp == RIN_LEVITATION
+    otyp = mkobj_otyp_from_oclass(oclass);
+    while (otyp == WAN_WISHING || otyp == gn.nocreate[1]
+           || otyp == gn.nocreate[2] || otyp == gn.nocreate[3]
+           || otyp == gn.nocreate[4] || otyp == RIN_LEVITATION
            /* 'useless' items */
            || otyp == POT_HALLUCINATION
            || otyp == POT_ACID
@@ -1260,12 +1271,11 @@ ini_inv_mkobj_filter(int oclass, boolean got_level1_spellbook)
            /* powerful spells are either useless to
               low level players or unbalancing; also
               spells in restricted skill categories */
-           || (obj->oclass == SPBOOK_CLASS
+           || (objects[otyp].oc_class == SPBOOK_CLASS
                && (objects[otyp].oc_level > (got_level1_spellbook ? 3 : 1)
                    || restricted_spell_discipline(otyp)))
            || otyp == SPE_NOVEL
            || otyp == SPE_BESTIARY) {
-        dealloc_obj(obj);
         if (++trycnt > 1000) {
             /* This lonely pancake's potential will never be realized.
              * It will exist only as a thought, of something that could have
@@ -1273,13 +1283,12 @@ ini_inv_mkobj_filter(int oclass, boolean got_level1_spellbook)
              * oozing into its nooks, or see the delightful expression on
              * someone's face as they are about to let it dance across their
              * taste buds. */
-            obj = mksobj(PANCAKE, TRUE, FALSE);
+            otyp = PANCAKE;
             break;
         }
-        obj = mkobj(oclass, FALSE);
-        otyp = obj->otyp;
+        otyp = mkobj_otyp_from_oclass(oclass);
     }
-    return obj;
+    return otyp;
 }
 
 /* substitute object with something else based on race.
@@ -1336,6 +1345,7 @@ ini_inv_adjust_obj(const struct trobj *trop, struct obj *obj)
         }
         obj->cursed = 0;
         obj->oprop = 0;
+        obj->tuner_slots = 0;
         if (obj->opoisoned && u.ualign.type != A_CHAOTIC)
             obj->opoisoned = 0;
         if (obj->oclass == WEAPON_CLASS || obj->oclass == TOOL_CLASS) {
@@ -1431,13 +1441,8 @@ ini_inv(const struct trobj *trop)
     quan = trquan(trop);
     while (trop->trclass) {
         otyp = (int) trop->trotyp;
-        if (otyp != UNDEF_TYP) {
-            obj = mksobj(otyp, TRUE, FALSE);
-            /* Don't allow materials to be start scummed for */
-            fixup_starting_material(obj);
-        } else { /* UNDEF_TYP */
-            obj = ini_inv_mkobj_filter(trop->trclass, got_sp1);
-            otyp = obj->otyp;
+        if (otyp == UNDEF_TYP) {
+            otyp = ini_inv_mkobj_filter(trop->trclass, got_sp1);
             /* Heavily relies on the facts that 1) we create wands
              * before rings, that 2) we create rings before
              * spellbooks, and that 3) not more than 1 object of a
@@ -1448,29 +1453,31 @@ ini_inv(const struct trobj *trop)
             case WAN_POLYMORPH:
             case RIN_POLYMORPH:
             case POT_POLYMORPH:
-                gn.nocreate = RIN_POLYMORPH_CONTROL;
+                gn.nocreate[1] = RIN_POLYMORPH_CONTROL;
                 break;
             case RIN_POLYMORPH_CONTROL:
-                gn.nocreate = RIN_POLYMORPH;
-                gn.nocreate2 = SPE_POLYMORPH;
-                gn.nocreate3 = POT_POLYMORPH;
+                gn.nocreate[1] = RIN_POLYMORPH;
+                gn.nocreate[2] = SPE_POLYMORPH;
+                gn.nocreate[3] = POT_POLYMORPH;
             }
             /* Don't have 2 of the same ring or spellbook */
-            if (obj->oclass == RING_CLASS || obj->oclass == SPBOOK_CLASS)
-                gn.nocreate4 = otyp;
+            if (objects[otyp].oc_class == RING_CLASS
+                || objects[otyp].oc_class == SPBOOK_CLASS)
+                gn.nocreate[4] = otyp;
         }
+        /* nudist gets no armor */
+        if (u.uroleplay.nudist && objects[otyp].oc_class == ARMOR_CLASS)
+            goto nxt;
+
+        obj = mksobj(otyp, TRUE, FALSE);
         /* Put post-creation object adjustments that don't depend on whether
          * it was UNDEF_TYP or not after this. */
 
         otyp = ini_inv_obj_substitution(trop, obj);
         nhUse(otyp);
 
-        /* nudist gets no armor */
-        if (u.uroleplay.nudist && obj->oclass == ARMOR_CLASS) {
-            dealloc_obj(obj);
-            trop++;
-            continue;
-        }
+        /* Don't allow materials to be start scummed for */
+        fixup_starting_material(obj);
 
         if (ini_inv_adjust_obj(trop, obj))
             quan = 1;
@@ -1482,6 +1489,7 @@ ini_inv(const struct trobj *trop)
 
         if (--quan)
             continue; /* make a similar object */
+ nxt:
         trop++;
         quan = trquan(trop);
     }
@@ -1490,11 +1498,7 @@ ini_inv(const struct trobj *trop)
 staticfn void
 fixup_starting_material(struct obj *obj)
 {
-    if ((obj->oclass == WEAPON_CLASS || is_weptool(obj))
-        && !is_ammo(obj) && !is_launcher(obj)
-        && abs(objects[obj->otyp].oc_skill) != P_MISSILES) {
-        force_material(obj, WOOD);
-    } else if (Race_if(PM_ELF) && objects[obj->otyp].oc_material == IRON
+    if (Race_if(PM_ELF) && objects[obj->otyp].oc_material == IRON
             && valid_obj_material(obj, COPPER)) {
         set_material(obj, COPPER);
     } else if (Race_if(PM_ORC) && objects[obj->otyp].oc_material == MITHRIL

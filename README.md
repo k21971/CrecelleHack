@@ -2,7 +2,7 @@
 
 CrecelleHack is an actively maintained variant of NetHack 5.0. Delve into
 a lush, growing dungeon filled with strange creatures and retrieve the
-Amulet of Yendor for your god.
+Amulet of Yendor for your god. Play online at [hardfought.org](https://www.hardfought.org/nethack/hterm/).
 
 ## Configuration
 
@@ -13,6 +13,19 @@ at the top of [the opthelp file](dat/opthelp).
 is available to be copied.
 - If you would like to view these options in game, the top of the
   #options menu is populated by Crecelle-specific options.
+
+## On AI
+
+This variant itself was written without the use of Claude or similar tools.
+Aside from my stringent ethical and philosophical objections to generative AI,
+I (somehow) derive great joy from writing C code. Using AI would deprive me
+of this, as well as the many learning opportunities afforded to me during
+coding.
+
+This variant branches off of NetHack 5.0, however, which 
+contains AI-assisted commits. Thus far this code seems limited to bug fixes
+and translation infrastructure, the latter of which is not yet part of the
+main branch. It is up to the player to determine their level of comfort with this.
 
 ## Documentation
 
@@ -54,15 +67,6 @@ Read at your own risk.
   that they thought they would never see in NetHack, like potions coating
   and alchemizing on the floor and a dynamic day/night cycle.
 
-## Ascending
-
-So you ascended! Congratulations. If you post an issue with proof that you
-did so, I will add your character (or a character you create) to the game
-in the form of a unique monster. One per person, while supplies last, and
-I reserve the right to reject anything in poor taste or remove them in
-the future. I'm sure this is a good idea and that only good things will
-come of this.
-
 ## FAQ
 
 ### What license is this under?
@@ -97,4 +101,4 @@ always rather know.
 
 ### How do I compile this?
 
-Exactly as you would compile vanilla NetHack 3.7.
+Exactly as you would compile vanilla NetHack 5.0.

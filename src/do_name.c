@@ -1,4 +1,4 @@
-/* NetHack 5.0	do_name.c	$NHDT-Date: 1781973046 2026/06/20 16:30:46 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.339 $ */
+/* $NHDT-Header: NetHack 5.0 do_name.c 2026/08/16_14:31:31 NetHack-5.0:1.342 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Pasi Kallinen, 2018. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -14,7 +14,6 @@ staticfn char *docall_xname(struct obj *) NONNULLARG1;
 staticfn void namefloorobj(void);
 staticfn void namefloorliquid(void);
 staticfn void namecloud(void);
-staticfn const char *baby_name(struct monst *) NONNULLARG1;
 
 #define NUMMBUF 5
 
@@ -302,8 +301,11 @@ do_oname(struct obj *obj)
         return;
     }
 
-    Sprintf(qbuf, "What do you want to name %s ",
-            is_plural(obj) ? "these" : "this");
+    Sprintf(qbuf, "What do you want to name %s%s",
+            (obj->oartifact && !undiscovered_artifact(obj->oartifact))
+            ? "" : is_plural(obj) ? "these" : "this",
+            (obj->oartifact && !undiscovered_artifact(obj->oartifact))
+            ? "" : " ");
     (void) safe_qbuf(qbuf, qbuf, "?", obj, xname, simpleonames, "item");
     /* use getlin() to get a name string from the player */
     if (!name_from_player(buf, qbuf, safe_oname(obj)))
@@ -326,6 +328,10 @@ do_oname(struct obj *obj)
               /* any artifact should always pass the has_oname() test
                  but be careful just in case */
               has_oname(obj) ? ONAME(obj) : "The artifact");
+        if (undiscovered_artifact(obj->oartifact)) {
+            fully_identify_obj(obj);
+            update_inventory();
+        }
         return;
     }
 
@@ -488,7 +494,9 @@ name_ok(struct obj *obj)
     if (!obj || obj->oclass == COIN_CLASS)
         return GETOBJ_EXCLUDE;
 
-    if (!obj->dknown || obj->oartifact || obj->otyp == SPE_NOVEL || obj->otyp == SPE_BESTIARY)
+    if (!obj->dknown
+        || (obj->oartifact && !undiscovered_artifact(obj->oartifact))
+        || obj->otyp == SPE_NOVEL || obj->otyp == SPE_BESTIARY)
         return GETOBJ_DOWNPLAY;
 
     return GETOBJ_SUGGEST;
@@ -876,23 +884,6 @@ static const char *const mustelid_types[] = {
     "wolverine",
 };
 
-/* Get a baby name for a young monster */
-staticfn const char *
-baby_name(struct monst *mtmp)
-{
-    if (humanoid(mtmp->data))
-        return (mtmp->data->mlet == S_GREMLIN) ? "unfinished " : "young ";
-    switch (mtmp->data->mlet) {
-        case S_DRAGON:
-            return "wyrmling ";
-        case S_BAT:
-        case S_VAMPIRE:
-            return "fledgling ";
-        default:
-            return "baby ";
-    }
-}
-
 /*
  * Monster naming functions:
  * x_monnam is the generic monster-naming function.
@@ -1072,16 +1063,11 @@ x_monnam(
         Strcat(buf, "invisible ");
     if (is_summoned(mtmp))
         Strcat(buf, "summoned ");
-    if (mtmp->madvanced)
-        Strcat(buf, "advanced ");
     if (mtmp->mtraitor)
         Strcat(buf, "treacherous ");
     if (do_saddle && (mtmp->misc_worn_check & W_SADDLE) && !Blind
         && !Hallucination)
         Strcat(buf, "saddled ");
-    if (mtmp->mbaby && !do_name) {
-        Strcat(buf, baby_name(mtmp));
-    }
     has_adjectives = (buf[0] != '\0');
 
     /* Put the actual monster name or type into the buffer now.

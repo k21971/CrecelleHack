@@ -1,4 +1,4 @@
-/* NetHack 5.0	lock.c	$NHDT-Date: 1781973052 2026/06/20 16:30:52 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.150 $ */
+/* $NHDT-Header: NetHack 5.0 lock.c 2026/11/02_21:05:17 NetHack-5.0:1.155 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2011. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -123,7 +123,7 @@ picklock(void)
                 alreadyunlocked = !(gx.xlock.door->doormask & D_LOCKED);
             } else {
                 gx.xlock.box->otrapped = 0;
-                gx.xlock.box->tknown = 0;
+                gx.xlock.box->tknown = 1; /* known not trapped */
                 what = (gx.xlock.box->otyp == CHEST) ? "chest" : "box";
                 alreadyunlocked = !gx.xlock.box->olocked;
             }
@@ -304,6 +304,18 @@ maybe_reset_pick(struct obj *container) /* passed from obfree() */
         reset_pick();
 }
 
+/* locking/unlocking takes multiple turns; effectiveness of the Master Key
+   of Thievery depends on its BUC state which might change during that time */
+void
+maybe_reset_magic_key(struct obj *otmp)
+{
+    /* minor BUG: if an ordinary skeleton key is in use and MKoT's BUC
+       state changes while it's carried, the locking/unlocking process in
+       progress could be affected */
+    if (otmp->oartifact && gx.xlock.picktyp == otmp->otyp)
+        gx.xlock.magic_key = is_magic_key(&gy.youmonst, otmp);
+}
+
 /* pick a tool for autounlock */
 struct obj *
 autokey(boolean opening) /* True: key, pick, or card; False: key or pick */
@@ -318,6 +330,7 @@ autokey(boolean opening) /* True: key, pick, or card; False: key or pick */
         if (any_quest_artifact(o) && !is_quest_artifact(o)) {
             switch (o->otyp) {
             case SKELETON_KEY:
+            case MASTER_KEY:
                 if (!akey)
                     akey = o;
                 break;
@@ -335,6 +348,7 @@ autokey(boolean opening) /* True: key, pick, or card; False: key or pick */
         } else {
             switch (o->otyp) {
             case SKELETON_KEY:
+            case MASTER_KEY:
                 if (!key || is_magic_key(&gy.youmonst, o))
                     key = o;
                 break;
@@ -416,7 +430,7 @@ pick_lock(
             const char *action = lock_action();
 
             You("resume your attempt at %s.", action);
-            gx.xlock.magic_key = is_magic_key(&gy.youmonst, pick);
+            gx.xlock.magic_key = (is_magic_key(&gy.youmonst, pick) || pick->otyp == MASTER_KEY);
             set_occupation(picklock, action, 0);
             return PICKLOCK_DID_SOMETHING;
         }
@@ -432,7 +446,8 @@ pick_lock(
     }
 
     if (pick != &dummypick && picktyp != SKELETON_KEY
-        && picktyp != LOCK_PICK && picktyp != CREDIT_CARD) {
+        && picktyp != LOCK_PICK && picktyp != CREDIT_CARD
+        && picktyp != MASTER_KEY) {
         impossible("picking lock with object %d?", picktyp);
         return PICKLOCK_DID_NOTHING;
     }
@@ -502,10 +517,9 @@ pick_lock(
                 } else if (autounlock
                           && (flags.autounlock & AUTOUNLOCK_APPLY_KEY) != 0) {
                     c = 'q';
-                    if (pick != &dummypick) {
-                        Sprintf(qbuf, "Unlock it with %s?", yname(pick));
-                        c = ynq(qbuf);
-                    }
+                    if (pick != &dummypick)
+                        c = ynq(safe_qbuf(qbuf, "Unlock it with ", "?", pick,
+                                          yname, ysimple_name, "that"));
                     if (c != 'y')
                         return PICKLOCK_DID_NOTHING;
                 } else {
@@ -545,6 +559,7 @@ pick_lock(
                     ch = 4 * ACURR(A_DEX) + 25 * Role_if(PM_ROGUE);
                     break;
                 case SKELETON_KEY:
+                case MASTER_KEY:
                     ch = 75 + ACURR(A_DEX);
                     break;
                 default:
@@ -638,10 +653,16 @@ pick_lock(
                 return PICKLOCK_LEARNED_SOMETHING;
             }
 
-            Sprintf(qbuf, "%s it%s%s?",
-                    (door->doormask & D_LOCKED) ? "Unlock" : "Lock",
-                    autounlock ? " with " : "",
-                    autounlock ? yname(pick) : "");
+            if (autounlock) {
+                Sprintf(qbuf, "%s it with ",
+                        (door->doormask & D_LOCKED) ? "Unlock" : "Lock");
+                /* a long key name gets shortened to fit */
+                (void) safe_qbuf(qbuf, qbuf, "?", pick, yname, ysimple_name,
+                                 "that");
+            } else {
+                Sprintf(qbuf, "%s it?",
+                        (door->doormask & D_LOCKED) ? "Unlock" : "Lock");
+            }
             c = ynq(qbuf);
             if (c != 'y')
                 return PICKLOCK_DID_NOTHING;
@@ -658,6 +679,7 @@ pick_lock(
                 ch = 3 * ACURR(A_DEX) + 30 * Role_if(PM_ROGUE);
                 break;
             case SKELETON_KEY:
+            case MASTER_KEY:
                 ch = 70 + ACURR(A_DEX);
                 break;
             default:
@@ -668,10 +690,13 @@ pick_lock(
             gx.xlock.pick = pick;
         }
     }
+    if (pick && pick->oartifact) {
+        (void) arti_speak(pick);
+    }
     svc.context.move = 0;
     gx.xlock.chance = ch;
     gx.xlock.picktyp = picktyp;
-    gx.xlock.magic_key = is_magic_key(&gy.youmonst, pick);
+    gx.xlock.magic_key = (is_magic_key(&gy.youmonst, pick) || pick->otyp == MASTER_KEY);
     gx.xlock.usedtime = 0;
     set_occupation(picklock, lock_action(), 0);
     return PICKLOCK_DID_SOMETHING;

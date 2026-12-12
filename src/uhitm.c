@@ -1,4 +1,4 @@
-/* NetHack 5.0	uhitm.c	$NHDT-Date: 1781973071 2026/06/20 16:31:11 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.503 $ */
+/* $NHDT-Header: NetHack 5.0 uhitm.c 2026/06/20_22:26:43 NetHack-5.0:1.505 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2012. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -69,6 +69,8 @@ staticfn boolean mhurtle_to_doom(struct monst *, int,
                              struct permonst **) NONNULLARG13;
 staticfn void first_weapon_hit(struct obj *) NONNULLARG1;
 staticfn boolean shade_aware(struct obj *) NO_NNARGS;
+staticfn void loosen_armor(struct monst *);
+staticfn boolean hitum_skewer(struct monst *, struct attack *) NO_NNARGS;
 
 #define PROJECTILE(obj) ((obj) && is_ammo(obj))
 
@@ -458,6 +460,7 @@ boolean
 do_attack(struct monst *mtmp)
 {
     struct permonst *mdat = mtmp->data;
+    struct obj *mwep = MON_WEP(mtmp);
 
     /* This section of code provides protection against accidentally
      * hitting peaceful (like '@') and tame (like 'd') monsters.
@@ -473,7 +476,7 @@ do_attack(struct monst *mtmp)
         if (!u_wield_art(ART_STORMBRINGER)) {
             /* There are some additional considerations: this won't work
              * if in a shop or Punished or you miss a random roll or
-             * if you can walk thru walls and your pet cannot (KAA) or
+             * if you can walk through walls and your pet cannot (KAA) or
              * if your pet is a long worm with a tail.
              * There's also a chance of displacing a "frozen" monster:
              * sleeping monsters might magically walk in their sleep.
@@ -572,6 +575,17 @@ do_attack(struct monst *mtmp)
             || mtmp->my != u.uy + u.dy)) { /* it moved */
         You("miss wildly and stumble forwards.");
         return FALSE;
+    }
+
+    /* parrying weapons can parry an attack and end it early */
+    if (mwep && is_parrying_weapon(mwep)
+        && mtmp->mcansee && !mtmp->mconf && !mtmp->mfrozen
+        && !helpless(mtmp) && uwep && is_sword(uwep)
+        && !mtmp->mtrapped && !mtmp->mprone
+        && weapon_skill_activation(mtmp, mwep)) {
+        pline("%s parries your blade with %s %s!",
+              Monnam(mtmp), mhis(mtmp), xname(mwep));
+        goto atk_done;
     }
 
     if (Upolyd)
@@ -723,7 +737,7 @@ hitum_cleave(
         if (!isok(tx, ty))
             continue;
         mtmp = m_at(tx, ty);
-        if (!mtmp) {
+        if (!mtmp || (u_wield_art(ART_CLEAVER) && mtmp->mpeaceful)) {
             if (glyph_is_invisible(levl[tx][ty].glyph))
                 (void) unmap_invisible(tx, ty);
             continue;
@@ -795,12 +809,20 @@ hitum(struct monst *mon, struct attack *uattk)
        cleave return value reflects status of primary target ('mon') */
     /* Had to modify this code to account for if cleaver fuzzes into a
        dual axe. */
-    if (u_wield_art(ART_CLEAVER) && !u.twoweap
-        && !u.uswallow && !u.ustuck && !NODIAG(u.umonnum)) {
+    if ((u_wield_art(ART_CLEAVER)
+            || (uwep && is_cleaving_weapon(uwep) && weapon_skill_activation(&gy.youmonst, uwep)))
+        && !u.twoweap && !u.uswallow && !u.ustuck && !NODIAG(u.umonnum)) {
         ret = hitum_cleave(mon, uattk);
         if (ret && u.dualweap)
             ret = hitum_cleave(mon, uattk);
         return ret;
+    }
+
+    /* Spears can skewer opponents */
+    if (uwep && is_skewering_weapon(uwep) && !u.twoweap
+        && !u.uswallow
+        && weapon_skill_activation(&gy.youmonst, uwep)) {
+        return hitum_skewer(mon, uattk);
     }
 
     /* 0: single hit, 1: first of two hits; affects strength bonus and
@@ -952,8 +974,10 @@ hmon_hitmon_weapon_ranged(
         if (!more_than_1)
             uwepgone(); /* set gu.unweapon */
         useup(obj);
-        if (!more_than_1)
+        if (!more_than_1) {
             obj = (struct obj *) 0;
+            hmd->obj_gone = TRUE;
+        }
         hmd->hittxt = TRUE;
         if (hmd->mdat != &mons[PM_SHADE])
             hmd->dmg++;
@@ -971,7 +995,8 @@ backstabbable(struct monst *mon)
         && mon->data->mlet != S_EYE
         && mon->data->mlet != S_FUNGUS
         && canseemon(mon)
-        && (mon->mflee || helpless(mon));
+        && (mon->mflee || helpless(mon) || mon->mtrapped
+            || mon->mstun || mon->mconf || !(mon->mcansee));
 }
 
 staticfn void
@@ -999,7 +1024,8 @@ hmon_hitmon_weapon_melee(
     if (!hmd->train_weapon_skill || mon == u.ustuck || u.twoweap
         /* Cleaver can hit up to three targets at once so don't
            let it also hit from behind or shatter foes' weapons */
-        || (hmd->hand_to_hand && is_art(obj, ART_CLEAVER))) {
+        || (hmd->hand_to_hand && is_art(obj, ART_CLEAVER))
+        || (hmd->hand_to_hand && is_cleaving_weapon(obj))) {
         ; /* no special bonuses */
     } else if (Role_if(PM_ROGUE) && backstabbable(mon) && !Upolyd
                /* multi-shot throwing is too powerful here */
@@ -1007,7 +1033,8 @@ hmon_hitmon_weapon_melee(
         You("strike %s from behind!", mon_nam(mon));
         hmd->dmg += rnd(u.ulevel);
         hmd->hittxt = TRUE;
-    } else if (hmd->dieroll == 2 && obj == uwep
+    } else if ((hmd->dieroll == 2  || (is_art(obj, ART_DURANDAL) && hmd->dieroll <= 10))
+                && obj == uwep
                && obj->oclass == WEAPON_CLASS
                && (u_bimanual(obj)
                    || (Role_if(PM_SAMURAI) && obj->otyp == KATANA
@@ -1109,6 +1136,31 @@ hmon_hitmon_weapon_melee(
     /* permapoisoned is non-ammo/missile, limit the poison */
     if (permapoisoned(obj) && hmd->dieroll <= 5)
         hmd->ispoisoned = TRUE;
+    /* weapon skills */
+    if (is_bleeding_weapon(obj)
+        && weapon_skill_activation(&gy.youmonst, obj))
+        hmd->bleeder = TRUE;
+    if (is_flaying_weapon(obj) && mon->mbleeding
+        && weapon_skill_activation(&gy.youmonst, obj))
+        hmd->flaying = TRUE;
+    if (is_backstab_weapon(obj) && backstabbable(mon)
+        && weapon_skill_activation(&gy.youmonst, obj))
+        hmd->dmg *= 2;
+    if (is_otg_weapon(obj)
+        && weapon_skill_activation(&gy.youmonst, obj))
+        hmd->otg = TRUE;
+    if (is_knockdown_weapon(obj)
+        && weapon_skill_activation(&gy.youmonst, obj))
+        hmd->knockdown = TRUE;
+    if (is_loosening_weapon(obj)
+        && weapon_skill_activation(&gy.youmonst, obj))
+        loosen_armor(mon);
+    if (is_stunning_weapon(obj)
+        && weapon_skill_activation(&gy.youmonst, obj) && !rn2(3))
+        hmd->stunning = TRUE;
+    if (is_lowhp_weapon(obj) && ((u.uhp * 2) <= u.uhpmax)
+        && weapon_skill_activation(&gy.youmonst, obj))
+        hmd->lowhp = TRUE;
 }
 
 staticfn void
@@ -1185,6 +1237,7 @@ hmon_hitmon_misc_obj(
             change_luck(-2);
             useup(obj);
             obj = (struct obj *) 0;
+            hmd->obj_gone = TRUE;
             hmd->unarmed = FALSE; /* avoid obj==0 confusion */
             hmd->get_dmg_bonus = FALSE;
             hmd->hittxt = TRUE;
@@ -1247,6 +1300,7 @@ hmon_hitmon_misc_obj(
         else                             \
             useupall(o);                 \
         o = (struct obj *) 0;            \
+        hmd->obj_gone = TRUE;            \
     } while (0) /* now gone */
     case EGG: {
         long cnt = obj->quan;
@@ -1374,8 +1428,10 @@ hmon_hitmon_misc_obj(
             else
                 useup(obj);
 
-            if (!more_than_1)
+            if (!more_than_1) {
                 obj = (struct obj *) 0;
+                hmd->obj_gone = TRUE;
+            }
         }
         hmd->hittxt = TRUE;
         hmd->get_dmg_bonus = FALSE;
@@ -1397,8 +1453,10 @@ hmon_hitmon_misc_obj(
             else
                 useup(obj);
 
-            if (!more_than_1)
+            if (!more_than_1) {
                 obj = (struct obj *) 0;
+                hmd->obj_gone = TRUE;
+            }
         }
         hmd->hittxt = TRUE;
         hmd->get_dmg_bonus = FALSE;
@@ -1634,6 +1692,7 @@ hmon_hitmon_jousting(
         /* minor side-effect: broken lance won't split puddings */
         useup(obj);
         obj = (struct obj *) 0;
+        hmd->obj_gone = TRUE;
     }
     if (mhurtle_to_doom(mon, hmd->dmg, &hmd->mdat))
         hmd->already_killed = TRUE;
@@ -1682,8 +1741,7 @@ hmon_hitmon_splitmon(
 {
     if ((hmd->mdat == &mons[PM_BLACK_PUDDING]
          || hmd->mdat == &mons[PM_BROWN_PUDDING]
-         || hmd->mdat == &mons[PM_HELLBAT]
-         || hmd->mdat == &mons[PM_BLOB])
+         || hmd->mdat == &mons[PM_HELLBAT])
         /* pudding is alive and healthy enough to split */
         && mon->mhp > 1 && !mon->mcan && !hmd->offmap
         /* iron weapon using melee or polearm hit [3.6.1: metal weapon too;
@@ -1892,6 +1950,12 @@ hmon_hitmon(
     hmd.hand_to_hand = (thrown == HMON_MELEE
                         /* not grapnels; applied implies uwep */
                         || (thrown == HMON_APPLIED && is_pole(uwep)));
+    hmd.bleeder = FALSE;
+    hmd.flaying = FALSE;
+    hmd.otg = FALSE;
+    hmd.knockdown = FALSE;
+    hmd.stunning = FALSE;
+    hmd.lowhp = FALSE;
     hmd.ispoisoned = FALSE;
     hmd.unpoisonmsg = FALSE;
     hmd.needpoismsg = FALSE;
@@ -1902,10 +1966,15 @@ hmon_hitmon(
     hmd.dryit = FALSE;
     hmd.doreturn = FALSE;
     hmd.retval = FALSE;
+    hmd.obj_gone = FALSE;
     hmd.saved_oname[0] = '\0';
     hmd.resist = 0;
 
     hmon_hitmon_do_hit(&hmd, mon, obj);
+    /* the helpers get obj by value; if one of them used it up, our own
+       copy of the pointer is left pointing at freed memory */
+    if (hmd.obj_gone)
+        obj = (struct obj *) 0;
     if (hmd.doreturn)
         return hmd.retval;
 
@@ -1937,11 +2006,26 @@ hmon_hitmon(
 
     if (hmd.jousting) {
         hmon_hitmon_jousting(&hmd, mon, obj);
+        if (hmd.obj_gone) /* lance shattered */
+            obj = (struct obj *) 0;
     } else if (hmd.unarmed && hmd.dmg > 1 && !thrown && !obj && !Upolyd) {
         hmon_hitmon_stagger(&hmd, mon, obj);
     } else if (!hmd.unarmed && hmd.dmg > 1 && !thrown && !Upolyd
                && !u.twoweap && uwep) {
         maybe_knockback = TRUE;
+    }
+
+    /* Dwarves do double damage while confused */
+    if (Race_if(PM_DWARF) && Confusion)
+        hmd.dmg *= 2;
+
+    /* Damage boosts for weapon skills */
+    if (hmd.flaying) {
+        hmd.dmg *= 2;
+        mon->mbleeding = FALSE;
+    }
+    if (hmd.otg || hmd.lowhp) {
+        hmd.dmg *= 2;
     }
 
     if (!hmd.already_killed) {
@@ -1986,6 +2070,34 @@ hmon_hitmon(
         assert(obj != NULL);
         dry_a_towel(obj, -1, TRUE);
     }
+
+    /* Messages and non-hp effects for weapon skills */
+    if (hmd.flaying) {
+        /* damage already factored in, just need message. */
+        You("flay %s!", mon_nam(mon));
+    }
+    if (hmd.otg) {
+        if (Hallucination)
+            pline("OTG!");
+        else 
+            You("squash %s!", mon_nam(mon));
+    }
+    if (hmd.bleeder && !hmd.destroyed) {
+        if (!mon->mbleeding && canseemon(mon))
+            pline_mon(mon, "%s starts bleeding.", Monnam(mon));
+        make_mbleeding(mon);
+    }
+    if (hmd.knockdown && !hmd.destroyed) {
+        make_mon_prone(mon, FALSE);
+    }
+    if (hmd.stunning && !hmd.destroyed) {
+        mon->mstun = 1;
+        pline("%s is stunned!", Monnam(mon));
+    }
+    if (hmd.lowhp) {
+        pline("%s!", Yobjnam2(obj, "flare"));
+    }
+    /* End of weapon skills */
 
     if (hmd.hatedmsg)
         hmon_hitmon_msg_hated(&hmd, mon, obj);
@@ -2691,7 +2803,12 @@ mhitm_ad_fire(
                 /* KMH -- this is okay with unchanging */
                 rehumanize();
                 return;
-            } else if (how_resistant(FIRE_RES) < 100) {
+            } else if (how_resistant(FIRE_RES) >= 200) {
+                shieldeff(u.ux, u.uy);
+                You_feel("pleasantly warm.");
+                mhm->damage = resist_reduce(mhm->damage, FIRE_RES);
+                monstseesu(M_SEEN_FIRE);
+            } else if (how_resistant(FIRE_RES) >= 100) {
                 pline_The("fire doesn't feel hot!");
                 monstseesu(M_SEEN_FIRE);
                 mhm->damage = 0;
@@ -2773,7 +2890,12 @@ mhitm_ad_cold(
         hitmsg(magr, mattk);
         if (!mhitm_mgc_atk_negated(magr, mdef, TRUE)) {
             pline("You're covered in frost!");
-            if (how_resistant(COLD_RES) < 100) {
+            if (how_resistant(COLD_RES) >= 200) {
+                shieldeff(u.ux, u.uy);
+                You_feel("a pleasant chill.");
+                monstseesu(M_SEEN_COLD);
+                mhm->damage = resist_reduce(mhm->damage, COLD_RES);
+            } else if (how_resistant(COLD_RES) >= 100) {
                 pline_The("frost doesn't seem cold!");
                 monstseesu(M_SEEN_COLD);
                 mhm->damage = 0;
@@ -2832,7 +2954,12 @@ mhitm_ad_elec(
         hitmsg(magr, mattk);
         if (!mhitm_mgc_atk_negated(magr, mdef, TRUE)) {
             You("get zapped!");
-            if (how_resistant(SHOCK_RES) < 100) {
+            if (how_resistant(SHOCK_RES) >= 200) {
+                shieldeff(u.ux, u.uy);
+                You_feel("a pleasant tingle.");
+                mhm->damage = resist_reduce(mhm->damage, SHOCK_RES);
+                monstseesu(M_SEEN_ELEC);
+            } else if (how_resistant(SHOCK_RES) >= 100) {
                 pline_The("zap doesn't shock you!");
                 monstseesu(M_SEEN_ELEC);
                 mhm->damage = 0;
@@ -3076,6 +3203,35 @@ mhitm_ad_tlpt(
                 mhm->damage = mdef->mhp - 1;
             }
         }
+    }
+}
+
+void
+mhitm_ad_bled(
+    struct monst *magr, struct attack *mattk,
+    struct monst *mdef, struct mhitm_data *mhm)
+{
+    if (magr == &gy.youmonst) {
+        hitmsg(magr, mattk);
+        if (!rn2(4))
+            make_mbleeding(mdef);
+    } else if (mdef == &gy.youmonst) {
+        hitmsg(magr, mattk);
+        if (!magr->mcan && !rn2(4)) {
+            if (Bleeding)
+                pline("Your bleeding worsens.");
+            else if (magr->data == &mons[PM_PAPER_GOLEM])
+                pline("You get a paper cut.");
+            else if (Hallucination)
+                pline("Blood blood blood!");
+            else
+                You("have been given a bleeding wound.");
+            make_bleeding(rn1(mhm->damage, 3), FALSE);
+        }
+    } else {
+        hitmsg(magr, mattk);
+        if (!rn2(3))
+            make_mbleeding(mdef);
     }
 }
 
@@ -4014,7 +4170,8 @@ mhitm_ad_poly(
     } else if (mdef == &gy.youmonst) {
         /* mhitu */
         hitmsg(magr, mattk);
-        if (Maybe_Half_Phys(mhm->damage) < (Upolyd ? u.mh : u.uhp)) {
+        if (Maybe_Adjust_Phys(mhm->damage, STRANGE_OBJECT)
+            < (Upolyd ? u.mh : u.uhp)) {
             if (negated) {
                 if (magr->mcan)
                     You("aren't transformed.");
@@ -4384,6 +4541,38 @@ mhitm_ad_phys(
                     poisoned(buf, A_STR, pmname(magr->data, Mgender(magr)),
                              10, FALSE);
                 }
+                if (is_flaying_weapon(otmp) && Bleeding
+                    && weapon_skill_activation(magr, otmp)) {
+                    pline("%s flays you!", Monnam(magr));
+                    mhm->damage *= 2;
+                    make_bleeding(0L, FALSE);
+                }
+                if (is_bleeding_weapon(otmp) && weapon_skill_activation(magr, otmp)) {
+                    make_bleeding(rn1(mhm->damage, 3), TRUE);
+                }
+                if (is_otg_weapon(otmp) && Prone
+                    && weapon_skill_activation(magr, otmp)) {
+                    pline("%s squashes you!", Monnam(magr));
+                    mhm->damage *= 2;
+                }
+                if (is_knockdown_weapon(otmp)
+                    && weapon_skill_activation(magr, otmp)) {
+                    make_prone(FALSE);
+                }
+                if (is_loosening_weapon(otmp)
+                    && weapon_skill_activation(magr, otmp)) {
+                    loosen_armor(&gy.youmonst);
+                }
+                if (is_stunning_weapon(otmp)
+                    && weapon_skill_activation(magr, otmp)
+                    && !rn2(3)) {
+                    make_stunned((HStun & TIMEOUT) + 6L, FALSE);
+                }
+                if (is_lowhp_weapon(otmp) && ((magr->mhp * 2) < magr->mhpmax)
+                    && weapon_skill_activation(magr, otmp)) {
+                    pline("%s's %s flares!", Monnam(magr), xname(otmp));
+                    mhm->damage *= 2;
+                }
             } else if (mattk->aatyp != AT_TUCH || mhm->damage != 0
                        || magr != u.ustuck) {
                 hitmsg(magr, mattk);
@@ -4452,6 +4641,35 @@ mhitm_ad_phys(
                  * any special functions or go through tangled hmon_hitmon
                  * code, we can just jump straight to the poisoning. */
                 mhitm_really_poison(magr, mattk, mdef, mhm);
+            }
+            if (is_flaying_weapon(mwep) && mdef->mbleeding
+                && weapon_skill_activation(magr, mwep)) {
+                mhm->damage *= 2;
+                mdef->mbleeding= 0;
+            }
+            if (is_otg_weapon(mwep) && mdef->mprone
+                && weapon_skill_activation(magr, mwep)) {
+                mhm->damage *= 2;
+            }
+            if (is_bleeding_weapon(mwep)
+                && weapon_skill_activation(magr, mwep)) {
+                make_mbleeding(mdef);
+            }
+            if (is_knockdown_weapon(mwep)
+                && weapon_skill_activation(magr, mwep)) {
+                make_mon_prone(mdef, FALSE);
+            }
+            if (is_loosening_weapon(mwep)
+                && weapon_skill_activation(magr, mwep)){
+                loosen_armor(mdef);
+            }
+            if (is_stunning_weapon(mwep)
+                && weapon_skill_activation(magr, mwep) && !rn2(3)) {
+                mdef->mstun = 1;
+            }
+            if (is_lowhp_weapon(mwep) && ((magr->mhp * 2) < magr->mhpmax)
+                    && weapon_skill_activation(magr, mwep)) {
+                mhm->damage *= 2;
             }
         } else if (pa == &mons[PM_PURPLE_WORM] && pd == &mons[PM_SHRIEKER]) {
             /* hack to enhance mm_aggression(); we don't want purple
@@ -4879,6 +5097,7 @@ mhitm_ad_dise(
            hero gaining sick resistance combined with any hero wielding a
            weapon or wearing dragon scales/mail that guards against disease */
         if (pd->mlet == S_FUNGUS || pd == &mons[PM_GHOUL]
+            || pd == &mons[PM_GHAST]
             || defended(mdef, AD_DISE))
             mhm->damage = 0;
         /* else does ordinary damage */
@@ -5093,6 +5312,7 @@ mhitm_adtyping(
     case AD_POLY: mhitm_ad_poly(magr, mattk, mdef, mhm); break;
     case AD_WORM: mhitm_ad_worm(magr, mattk, mdef, mhm); break;
     case AD_SOAK: mhitm_ad_soak(magr, mattk, mdef, mhm); break;
+    case AD_BLED: mhitm_ad_bled(magr, mattk, mdef, mhm); break;
     case AD_TLAW: mhitm_ad_tlaw(magr, mattk, mdef, mhm); break;
     case AD_DISE: mhitm_ad_dise(magr, mattk, mdef, mhm); break;
     case AD_SAMU: mhitm_ad_samu(magr, mattk, mdef, mhm); break;
@@ -5541,6 +5761,10 @@ mhitm_knockback(
     if (wep && is_art(wep, ART_OGRESMASHER))
         chance = 2;
 
+    if (wep && is_knockback_weapon(wep)
+        && weapon_skill_activation(magr, wep))
+        chance = 3;
+
     if (rn2(chance))
         return FALSE;
 
@@ -5597,10 +5821,10 @@ mhitm_knockback(
         return FALSE;
 
     /* attacker must be much larger than defender */
-    if (!(magr->data->msize > (mdef->data->msize + 1)))
+    if (!(wep && is_knockback_weapon(wep)) && !(magr->data->msize > (mdef->data->msize + 1)))
         return FALSE;
     /* no knockback with a flimsy or non-blunt weapon */
-    if (wep && (is_flimsy(wep) || !is_blunt_weapon(wep)))
+    if (wep && (is_flimsy(wep) || !(is_blunt_weapon(wep) || is_knockback_weapon(wep))))
         return FALSE;
 
     /* needs a solid physical hit */
@@ -6808,12 +7032,13 @@ oprop_effects_pre(struct monst *magr, struct monst *mdef, struct obj *weapon)
 
     icy = (has_coating(x, y, COAT_FROST) || levl[x][y].typ == ICE);
     if (is_u) {
-        if (weapon->oprop == OPROP_BOREAL && icy) {
+        if (has_oprop(weapon, OPROP_BOREAL) && icy) {
             otmp = mksobj(ICICLE, FALSE, FALSE);
             otmp->spe = 1;
             throwit(otmp, 0L, FALSE, (struct obj *) 0);
             pkn = 1;
-        } else if (weapon->oprop == OPROP_CRACKLING && rn2(2)) {
+        }
+        if (has_oprop(weapon, OPROP_CRACKLING) && rn2(2)) {
             if (cansee(dx, dy) && flags.verbose)
                 pline("Lightning arcs from the %s!", simpleonames(weapon));
             gc.current_wand = weapon;
@@ -6822,14 +7047,15 @@ oprop_effects_pre(struct monst *magr, struct monst *mdef, struct obj *weapon)
             pkn = 1;
         }
     } else {
-        if (weapon->oprop == OPROP_BOREAL && icy) {
+        if (has_oprop(weapon, OPROP_BOREAL) && icy) {
             (void) linedup(x, y, dx, dy, 0); /* set up gt.tbx and gt.tby */
             otmp = mksobj(ICICLE, FALSE, FALSE);
             otmp->spe = 1;
             m_throw(magr, x, y, sgn(gt.tbx), sgn(gt.tby),
                     distmin(x, y, dx, dy), otmp);
             pkn = 1;
-        } else if (weapon->oprop == OPROP_CRACKLING && rn2(2)) {
+        }
+        if (has_oprop(weapon, OPROP_CRACKLING) && rn2(2)) {
             if (cansee(x, y)) {
                 pline("Lightning arcs from the %s!", simpleonames(weapon));
                 pkn = 1;
@@ -6840,24 +7066,17 @@ oprop_effects_pre(struct monst *magr, struct monst *mdef, struct obj *weapon)
         }
     }
     /* Universal stuff */
-    if (weapon->oprop == OPROP_BLAZING && !rn2(5)) {
+    if (has_oprop(weapon, OPROP_BLAZING) && !rn2(5)) {
         if (cansee(dx, dy)) {
             pline_The("%s ignites!", simpleonames(weapon));
             pkn = 1;
         }
         create_bonfire(dx, dy, rnd(7), d(2, 4));
-    } else if (weapon->oprop == OPROP_ACIDIC) {
-        /* message? */
-        if (rn2(20))
-            floor_spillage(dx, dy, POT_ACID, NON_PM);
-        else
-            potion_splatter(dx, dy, POT_ACID, NON_PM);
-    } else if (weapon->oprop == OPROP_BRINY) {
-        if (rn2(20))
-            floor_spillage(dx, dy, POT_WATER, NON_PM);
-        else
-            potion_splatter(dx, dy, POT_ACID, NON_PM);
     }
+    if (has_oprop(weapon, OPROP_ACIDIC) && !rn2(20))
+        potion_splatter(dx, dy, POT_ACID, NON_PM);
+    if (has_oprop(weapon, OPROP_BRINY) && !rn2(20))
+        floor_spillage(dx, dy, POT_WATER, NON_PM);
     /* Make it known */
     if (pkn && !weapon->pknown) {
         weapon->pknown = 1;
@@ -6872,7 +7091,7 @@ spread_mold(coordxy x, coordxy y, struct permonst *mold)
 {
     coord cc;
 
-    if (mold->mlet != S_FUNGUS)
+    if (mold->mlet != S_FUNGUS || mold == &mons[PM_GRAY_FUNGUS])
         return;
     if (!has_coating(x, y, COAT_FUNGUS) || levl[x][y].pindex != mold->pmidx) {
         add_coating(x, y, COAT_FUNGUS, mold->pmidx);
@@ -6881,6 +7100,118 @@ spread_mold(coordxy x, coordxy y, struct permonst *mold)
         enexto(&cc, x, y, &mons[PM_EARTH_ELEMENTAL]);
         add_coating(cc.x, cc.y, COAT_FUNGUS, mold->pmidx);
     }
+}
+
+/* unwear some armor due to a powerful blow by a pick */
+void
+loosen_armor(struct monst *mdef)
+{
+    struct obj *otmp = some_armor(mdef);
+    if (!otmp)
+        return;
+    if (mdef == &gy.youmonst) {
+        remove_worn_item(otmp, TRUE);
+        pline("The blow loosens your %s.", xname(otmp));
+    } else {
+        if (DEADMONSTER(mdef))
+            return;
+        setmnotwielded(mdef, otmp);
+        if (canseemon(mdef))
+            pline("The blow loosens %s's %s.", mon_nam(mdef), xname(otmp));
+    }
+}
+
+/* False if the primary target is killed, True otherwise. This is a heavily edited
+   version of hitum_cleave. */
+staticfn boolean
+hitum_skewer(
+    struct monst *target,
+    struct attack *uattk) 
+{
+    int i = xytodir(u.dx, u.dy);
+    int count, x = u.ux, y = u.uy;
+    int maxcount = ((uwep->otyp == LONGSPEAR) ? 4 : 3);
+    int umort = u.umortality; 
+    coord save_bhitpos = gb.bhitpos;
+    boolean save_notonhead = gn.notonhead;
+
+    for (count = 0; count < maxcount; ++count) {
+        struct monst *mtmp;
+        int tx, ty, tmp, dieroll, mhit, attknum = 0, armorpenalty;
+
+        tx = x + (count * xdir[i]), ty = y + (count * ydir[i]);
+        if (!isok(tx, ty) || IS_OBSTRUCTED(levl[tx][ty].typ))
+            break;
+        mtmp = m_at(tx, ty);
+        if (!mtmp || mtmp->mpeaceful) {
+            if (glyph_is_invisible(levl[tx][ty].glyph))
+                (void) unmap_invisible(tx, ty);
+            continue;
+        }
+
+        tmp = find_roll_to_hit(mtmp, uattk->aatyp, uwep,
+                               &attknum, &armorpenalty);
+        mon_maybe_unparalyze(mtmp);
+        dieroll = rnd(20);
+        mhit = (tmp > dieroll);
+        gb.bhitpos.x = tx, gb.bhitpos.y = ty;
+        gn.notonhead = (mtmp->mx != tx || mtmp->my != ty);
+        (void) known_hitum(mtmp, uwep, &mhit, tmp, armorpenalty,
+                           uattk, dieroll);
+        (void) passive(mtmp, uwep, mhit, !DEADMONSTER(mtmp), AT_WEAP, !uwep);
+        if (!uwep || gm.multi < 0 || u.umortality > umort)
+            break;
+    }
+    gb.bhitpos = save_bhitpos;
+    gn.notonhead = save_notonhead;
+    return (target && DEADMONSTER(target)) ? FALSE : TRUE;
+}
+
+/* return the approximate skill a mon has with a given weapon */
+int
+mon_weapon_skill(struct monst *mon, struct obj *obj)
+{
+    int skill_rating = P_UNSKILLED;
+    if (is_minion(mon->data) || is_prince(mon->data)
+        || unique_corpstat(mon->data)
+        || mon->data == &mons[PM_SHOPKEEPER])
+        skill_rating = P_EXPERT;
+    else if (is_ndemon(mon->data) || is_lord(mon->data))
+        skill_rating = P_SKILLED;
+    else
+        skill_rating = P_UNSKILLED;
+    if ((is_mercenary(mon->data)
+            || (is_dwarf(mon->data) && is_dwarvish_obj(obj))
+            || (is_orc(mon->data) && is_orcish_obj(obj))
+            || (is_elf(mon->data) && is_elven_weapon(obj)))
+         && skill_rating < P_EXPERT)
+        skill_rating += 1;
+    return skill_rating;
+}
+
+/* decide whether or not a weapon skill activates. based on the joust() code */
+boolean
+weapon_skill_activation(struct monst *mon, struct obj *obj)
+{
+    int skill_rating;
+    int weptype = weapon_type(obj);
+    if (mon == &gy.youmonst) {
+        skill_rating = P_SKILL(weptype);
+        if (u.twoweap && P_SKILL(P_TWO_WEAPON_COMBAT) < skill_rating)
+            skill_rating = P_SKILL(P_TWO_WEAPON_COMBAT);
+        if (skill_rating == P_ISRESTRICTED)
+            skill_rating = P_UNSKILLED;
+    } else {
+        skill_rating = mon_weapon_skill(mon, obj);
+    }
+
+    /* stance weapons have a reduced chance of activating */
+    if (is_stance_weapon(obj) && !rn2(2))
+        return 0;
+
+    if (rn2(5) < skill_rating)
+        return 1;
+    return 0;
 }
 
 /*uhitm.c*/

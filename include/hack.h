@@ -1,4 +1,4 @@
-/* NetHack 5.0	hack.h	$NHDT-Date: 1781973080 2026/06/20 16:31:20 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.299 $ */
+/* $NHDT-Header: NetHack 5.0 hack.h 2026/10/27_11:20:36 NetHack-5.0:1.309 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Pasi Kallinen, 2017. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -317,10 +317,11 @@ struct _create_particular_data {
     int which;
     int fem;        /* -1, MALE, FEMALE, NEUTRAL */
     int genderconf;    /* conflicting gender */
+    int worm_segs;
     char monclass;
     boolean randmonst;
     boolean maketame, makepeaceful, makehostile;
-    boolean sleeping, saddled, invisible, hidden, advanced;
+    boolean sleeping, saddled, invisible, hidden;
 };
 
 /* dig_check() results */
@@ -479,6 +480,7 @@ struct entity {
 struct enum_dump {
     int val;
     const char *nm;
+    const char *comment;
 };
 
 /*
@@ -818,6 +820,7 @@ struct sinfo {
     int in_role_selection;      /* role/race/&c selection menus in progress */
     int in_getlin;              /* inside interface getlin routine */
     int in_sanity_check;        /* for impossible() during sanity checking */
+    int in_idlecheckpoint;      /* an input timeout has triggered idlecheckpoint */
     int config_error_ready;     /* config_error_add is ready, available */
     int beyond_savefile_load;   /* set when past savefile loading */
     int savefile_completed;     /* savefile has completed writing */
@@ -888,6 +891,13 @@ enum stoning_checks {
     st_petrifies = 0x4,  /* does the corpse petrify on touch? */
     st_resists   = 0x8,  /* do you have stoning resistance? */
     st_all = (st_gloves | st_corpse | st_petrifies | st_resists)
+};
+
+enum toss_types {
+    no_toss,
+    hand_tossed_obj,
+    hand_tossed_ammo,
+    launcher_fired_ammo,
 };
 
 struct throw_and_return_weapon {
@@ -968,6 +978,21 @@ struct autopickup_exception {
     struct autopickup_exception *next;
 };
 
+enum pseudoobj_indices {
+    pseudo_nothing,
+    pseudo_hands,
+    pseudo_terrain,
+    pseudo_failedwish,
+    pseudo_failedterrain,
+    pseudo_max
+};
+#define Is_pseudoobj(o) \
+    ((o) == &pseudoobj[pseudo_nothing]           \
+     || (o) == &pseudoobj[pseudo_hands]          \
+     || (o) == &pseudoobj[pseudo_terrain]        \
+     || (o) == &pseudoobj[pseudo_failedwish]     \
+     || (o) == &pseudoobj[pseudo_failedterrain])
+
 /* at most one of `door' and `box' should be non-null at any given time */
 struct xlock_s {
     struct rm *door;
@@ -991,15 +1016,11 @@ struct xlock_s {
 #define FREEING      0x04
 #define CONVERTING   0x08
 #define UNCONVERTING 0x10
-#if 0
-/* operations of the various saveXXXchn & co. routines */
-#define perform_bwrite(nhfp) ((nhfp)->mode & (COUNTING | WRITING))
-#define release_data(nhfp) ((nhfp)->mode & FREEING)
-#endif
 
 /* operations of the various saveXXXchn & co. routines */
 #define update_file(nhfp) ((nhfp)->mode & (COUNTING | WRITING))
 #define release_data(nhfp) ((nhfp)->mode & FREEING)
+#define freeing_only(nhfp) ((nhfp)->mode == FREEING)
 
 enum saveformats {
     invalid = 0,
@@ -1228,6 +1249,7 @@ typedef uint32_t mmflags_nht;     /* makemon MM_ flags */
 #define CORPSTAT_INIT     0x08 /* pass init flag to mkcorpstat */
 #define CORPSTAT_BURIED   0x10 /* bury the corpse or statue */
 #define CORPSTAT_SKELETONIZE 0x20 /* skeletonize the corpse */
+#define CORPSTAT_INSTAGIB 0x40 /* blow it up */
 /* note: gender flags have different values from those used for monsters
    so that 0 can be unspecified/random instead of male */
 #define CORPSTAT_RANDOM 0
@@ -1278,7 +1300,7 @@ typedef uint32_t mmflags_nht;     /* makemon MM_ flags */
  * need to retain the dmg value beyond that call scope.
  * Take care to ensure it doesn't get used more than once in other instances.
  */
-#define Maybe_Half_Phys(dmg) \
+#define Maybe_Adjust_Phys(dmg, otyp) \
     ((Half_physical_damage) ? (((dmg) + 1) / 2) : (dmg))
 
 /* flags for special ggetobj status returns */
@@ -1415,6 +1437,7 @@ typedef uint32_t mmflags_nht;     /* makemon MM_ flags */
 #define XKILL_NOCORPSE  2
 #define XKILL_NOCONDUCT 4
 #define XKILL_SKELETONIZE 8
+#define XKILL_INSTAGIB  16
 
 /* pline_flags; mask values for custompline()'s first argument */
 /* #define PLINE_ORDINARY 0 */
@@ -1466,6 +1489,9 @@ typedef uint32_t mmflags_nht;     /* makemon MM_ flags */
 #define MENU_COMBINATION 1
 #define MENU_FULL 2
 #define MENU_PARTIAL 3
+
+/* sizeof YYYYMMDDHHMMSS */
+#define NHDATELEN 14
 
 /* flags to control teleds() */
 #define TELEDS_NO_FLAGS   0
@@ -1605,8 +1631,10 @@ typedef uint32_t mmflags_nht;     /* makemon MM_ flags */
 #define DEVTEAM_EMAIL "Antigulp"
 #define DEVTEAM_URL "https://www.github.com/nullcgt/crecellehack"
 
+#ifndef __cplusplus
 #if !defined(CROSSCOMPILE) || defined(CROSSCOMPILE_TARGET)
 #include "nhlua.h"
+#endif
 #endif
 
 #if !defined(RECOVER_C)

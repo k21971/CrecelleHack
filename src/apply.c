@@ -1,4 +1,4 @@
-/* NetHack 5.0	apply.c	$NHDT-Date: 1781973040 2026/06/20 16:30:40 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.482 $ */
+/* $NHDT-Header: NetHack 5.0 apply.c 2026/06/20_16:30:40 NetHack-5.0:1.486 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2012. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -58,6 +58,7 @@ staticfn boolean is_valid_jump_pos(coordxy, coordxy, int, boolean);
 staticfn boolean get_valid_jump_position(coordxy, coordxy);
 staticfn boolean get_valid_polearm_position(coordxy, coordxy);
 staticfn boolean find_poleable_mon(coord *);
+staticfn int swap_stance(struct obj *);
 
 static const char
     no_elbow_room[] = "don't have enough elbow-room to maneuver.";
@@ -199,6 +200,19 @@ use_towel(struct obj *obj)
             wet_a_towel(obj, -1, TRUE);
             if (!Dripping) {
                 You("are nice and dry now.");
+            }
+        }
+        return ECMD_TIME;
+    } else if (Bleeding) {
+        You("pack your wounds with your towel.");
+        if (obj->spe >= 3) {
+            pline("Unfortunately, your towel is not dry enough to help.");
+        } else {
+            incr_itimeout(&HBleeding, (-3 * (rnd(5))));
+            make_bleeding(-3 * (rnd(5)), TRUE);
+            wet_a_towel(obj, -3, TRUE);
+            if (!Bleeding) {
+                You("manage to stop the bleeding.");
             }
         }
         return ECMD_TIME;
@@ -1768,7 +1782,7 @@ catch_lit(struct obj *obj)
             check_unpaid(obj);
             SetVoice(shkp, 0, 80, 0);
             verbalize("That's in addition to the cost of %s %s, of course.",
-                      yname(obj),
+                      my_your_name(obj),
                       (obj->quan == 1L) ? "itself" : "themselves");
             bill_dummy_object(obj);
         }
@@ -1867,7 +1881,21 @@ light_cocktail(struct obj **optr)
     }
 
     if (obj->lamplit) {
-        You("snuff the lit potion.");
+        char quanbuf[BUFSZ];
+        /*
+         * You can't easily light multiple potions of oil
+         * in your inventory as a group because they will
+         * split off from the main group as they are lit.
+         * However, multiple potions on the floor can be
+         * lit by fire and remain in a group, which you
+         * can then pick up.
+         */
+        quanbuf[0] = '\0';
+        if (obj->quan > 1L)
+            Snprintf(quanbuf, sizeof quanbuf, "%ld ", obj->quan);
+        You("snuff the %slit potion%s.",
+            obj->quan > 1L ? quanbuf : "",
+            obj->quan > 1L ? "s" : "");
         end_burn(obj, TRUE);
         /*
          * Free & add to re-merge potion.  This will average the
@@ -2269,7 +2297,7 @@ jump(int magic) /* 0=Physical, otherwise skill level */
             case TT_BEARTRAP:
                 side = rn2(3) ? LEFT_SIDE : RIGHT_SIDE;
                 You("rip yourself free of the bear trap!  Ouch!");
-                losehp(Maybe_Half_Phys(rnd(10)), "jumping out of a bear trap",
+                losehp(Maybe_Adjust_Phys(rnd(10), BEARTRAP), "jumping out of a bear trap",
                        KILLED_BY);
                 set_wounded_legs(side, rn1(1000, 500));
                 break;
@@ -2821,7 +2849,7 @@ use_grease(struct obj *obj)
         consume_obj_charge(obj, TRUE);
 
         oldglib = (int) (Glib & TIMEOUT);
-        if (otmp != &hands_obj) {
+        if (!Is_pseudoobj(otmp)) {
             You("cover %s with a thick layer of grease.", yname(otmp));
             otmp->greased = 1;
             if (obj->cursed && !nohands(gy.youmonst.data)) {
@@ -3346,7 +3374,7 @@ use_whip(struct obj *obj)
             dam = 1;
         You("hit your %s with your bullwhip.", body_part(FOOT));
         Sprintf(buf, "killed %sself with %s bullwhip", uhim(), uhis());
-        losehp(Maybe_Half_Phys(dam), buf, NO_KILLER_PREFIX);
+        losehp(Maybe_Adjust_Phys(dam, BULLWHIP), buf, NO_KILLER_PREFIX);
         return ECMD_TIME;
 
     } else if ((Fumbling || Glib) && !rn2(5)) {
@@ -3481,7 +3509,7 @@ use_whip(struct obj *obj)
 
                         dam = dmgval(otmp, &gy.youmonst);
                         hitvalu = 8 + otmp->spe;
-                        hitu = thitu(hitvalu, Maybe_Half_Phys(dam),
+                        hitu = thitu(hitvalu, Maybe_Adjust_Phys(dam, otmp->otyp),
                                      &otmp, (char *) 0);
                         if (hitu) {
                             pline_The("%s hits you as you try to snatch it!",
@@ -4148,7 +4176,7 @@ use_grapple(struct obj *obj)
     default: /* Yourself (oops!) */
         if (P_SKILL(typ) <= P_BASIC) {
             You("hook yourself!");
-            losehp(Maybe_Half_Phys(rn1(10, 10)), "a grappling hook",
+            losehp(Maybe_Adjust_Phys(rn1(10, 10), obj->otyp), "a grappling hook",
                    KILLED_BY);
             return ECMD_TIME;
         }
@@ -4423,7 +4451,8 @@ do_break_wand(struct obj *obj)
             damage = zapyourself(obj, FALSE);
             if (damage) {
                 Sprintf(buf, "killed %sself by breaking a wand", uhim());
-                losehp(Maybe_Half_Phys(damage), buf, NO_KILLER_PREFIX);
+                losehp(Maybe_Adjust_Phys(damage, STRANGE_OBJECT), buf,
+                       NO_KILLER_PREFIX);
             }
             if (disp.botl)
                 bot(); /* blindness */
@@ -4457,7 +4486,7 @@ apply_ok(struct obj *obj)
     /* all tools, all wands (breaking), all spellbooks (flipping through -
        including blank/novel/Book of the Dead) */
     if (obj->oclass == TOOL_CLASS || obj->oclass == WAND_CLASS
-        || obj->oclass == SPBOOK_CLASS)
+        || obj->oclass == SPBOOK_CLASS || obj->oclass == TUNER_CLASS)
         return GETOBJ_SUGGEST;
 
     /* applying coins to flip them is a minor easter egg, so do not suggest
@@ -4505,6 +4534,9 @@ apply_ok(struct obj *obj)
         return GETOBJ_SUGGEST;
     }
 
+    if (is_stance_weapon(obj))
+        return GETOBJ_SUGGEST;
+
     /* item can't be applied; if picked anyway,
        _EXCLUDE would yield "That is a silly thing to apply.",
        _EXCLUDE_SELECTABLE yields "Sorry, I don't know how to use that." */
@@ -4541,6 +4573,9 @@ doapply(void)
 
     if (obj->oclass == COIN_CLASS)
         return flip_coin(obj);
+
+    if (is_stance_weapon(obj))
+        return swap_stance(obj);
 
     switch (obj->otyp) {
     case BLINDFOLD:
@@ -4596,6 +4631,7 @@ doapply(void)
     case LOCK_PICK:
     case CREDIT_CARD:
     case SKELETON_KEY:
+    case MASTER_KEY:
         res = (pick_lock(obj, 0, 0, NULL) != 0) ? ECMD_TIME : ECMD_OK;
         break;
     case PICK_AXE:
@@ -4711,6 +4747,7 @@ doapply(void)
     case LUCKSTONE:
     case LOADSTONE:
     case TOUCHSTONE:
+    case YENDORIAN_LOCKSTONE:
         res = use_stone(obj);
         break;
     case BANANA:
@@ -4727,6 +4764,9 @@ doapply(void)
             break;
         } else if (is_pick(obj) || is_axe(obj)) {
             res = use_pick_axe(obj);
+            break;
+        } else if (obj->oclass == TUNER_CLASS) {
+            res = use_tuner(obj, (struct obj *) 0);
             break;
         }
         pline("Sorry, I don't know how to use that.");
@@ -4920,6 +4960,32 @@ bagowinds(
         return FALSE;
     }
     return TRUE;
+}
+
+staticfn int
+swap_stance(struct obj *obj)
+{
+    if (obj != uwep && obj != uswapwep) {
+        You("must wield this weapon to change stances.");
+        return ECMD_CANCEL;
+    }
+    obj->altmode++;
+    if (obj->altmode >= STANCE_MAX)
+        obj->altmode = 1;
+    switch (obj->altmode) {
+    case STANCE_DEFLECT:
+        You("switch to a deflecting stance with your %s.", xname(obj));
+        break;
+    case STANCE_PARRY:
+        You("switch to a parrying stance with your %s.", xname(obj));
+        break;
+    case STANCE_BLEED:
+        You("switch to an offensive stance with your %s.", xname(obj));
+        break;
+    default:
+        panic("Illegal stance %d?", obj->altmode);
+    }
+    return ECMD_TIME;
 }
 
 /*apply.c*/

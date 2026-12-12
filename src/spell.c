@@ -1,4 +1,4 @@
-/* NetHack 5.0	spell.c	$NHDT-Date: 1781973068 2026/06/20 16:31:08 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.189 $ */
+/* $NHDT-Header: NetHack 5.0 spell.c 2026/06/20_22:26:43 NetHack-5.0:1.191 $ */
 /*      Copyright (c) M. Stephenson 1988                          */
 /* NetHack may be freely redistributed.  See license for details. */
 
@@ -179,7 +179,8 @@ cursed_book(struct obj *bp)
             pline("As you read the book, it %s in your %s!", explodes,
                   body_part(FACE));
             dmg = 2 * rnd(10) + 5;
-            losehp(Maybe_Half_Phys(dmg), "exploding rune", KILLED_BY_AN);
+            losehp(Maybe_Adjust_Phys(dmg, STRANGE_OBJECT), "exploding rune",
+                   KILLED_BY_AN);
         }
         return TRUE;
     default:
@@ -365,6 +366,15 @@ learn(void)
     char splname[BUFSZ];
     boolean costly = TRUE, faded_to_blank = FALSE;
     struct obj *book = svc.context.spbook.book;
+
+    /* the book can be destroyed mid-study without interrupting the hero
+       (burned by a fire explosion, for one); book_disappears() has
+       cleared the pointer, so just stop */
+    if (!book) {
+        svc.context.spbook.delay = 0;
+        svc.context.spbook.o_id = 0;
+        return 0;
+    }
 
     /* JDS: lenses give 50% faster reading; 33% smaller read time */
     if (svc.context.spbook.delay && ublindf
@@ -1545,7 +1555,7 @@ spelleffects(int spell_otyp, boolean atme, boolean force)
 
                     Sprintf(buf, "zapped %sself with a spell", uhim());
                     if (physical_damage)
-                        damage = Maybe_Half_Phys(damage);
+                        damage = Maybe_Adjust_Phys(damage, STRANGE_OBJECT);
                     losehp(damage, buf, NO_KILLER_PREFIX);
                 }
             } else
@@ -1632,6 +1642,10 @@ spelleffects(int spell_otyp, boolean atme, boolean force)
         break;
     case SPE_CHAIN_LIGHTNING:
         cast_chain_lightning();
+        break;
+    case SPE_BLOOD_BIND:
+        urgent_pline("You invoke an ancient, chilling power...");
+        explode_all_blood();
         break;
     default:
         impossible("Unknown spell %d attempted.", spell);
@@ -2559,6 +2573,8 @@ int boost_type(int spell_id) {
         return COAT_FROST;
     else if (spell_id == SPE_AQUA_BOLT)
         return COAT_POTION;
+    else if (spell_id == SPE_BLOOD_BIND)
+        return COAT_BLOOD;
     else
         return boost_areas[objects[spell_id].oc_descr_idx % SIZE(boost_areas)];
 }
@@ -2582,6 +2598,20 @@ boolean geomantic_boost(int spell_id) {
         return (has_coating(u.ux, u.uy, COAT_POTION)
                 && levl[u.ux][u.uy].pindex == POT_WATER);
     return (has_coating(u.ux, u.uy, boost_index));
+}
+
+void
+explode_all_blood(void)
+{
+    /* Goodbye. */
+    for (int x = 0; x < COLNO; x++) {
+        for (int y = 0; y < ROWNO; y++) {
+            if (has_coating(x, y, COAT_BLOOD)) {
+                remove_coating(x, y, COAT_BLOOD);
+                explode(x, y, PHYS_EXPL_TYPE, d(4, 4), 0, EXPL_MAGICAL);
+            }
+        }
+    }
 }
 
 /*spell.c*/

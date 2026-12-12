@@ -1,4 +1,4 @@
-/* NetHack 5.0	engrave.c	$NHDT-Date: 1781973048 2026/06/20 16:30:48 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.179 $ */
+/* $NHDT-Header: NetHack 5.0 engrave.c 2026/06/20_22:26:43 NetHack-5.0:1.181 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2012. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -810,6 +810,11 @@ doengrave_sfx_item(struct _doengrave_ctx *de)
               de->frosted ? "all frosty" : "too dirty");
         de->ptext = FALSE;
         break;
+    case TUNER_CLASS:
+        pline("You would ruin the delicate tonality of %s.",
+                yname(de->otmp));
+        de->ptext = FALSE;
+        break;
     case RANDOM_CLASS: /* This should mean fingers */
         break;
 
@@ -851,6 +856,8 @@ doengrave_sfx_item(struct _doengrave_ctx *de)
     case WEAPON_CLASS:
         if (is_art(de->otmp, ART_FIRE_BRAND)) {
             de->type = BURN; /* doesn't dull weapon */
+        } else if (is_art(de->otmp, ART_BLOODLINE)) {
+            de->type = ENGR_BLOOD;
         } else if (is_blade(de->otmp)) {
             /* if non-blade or welded or too dull, engraving type stays set
                to DUST; feedback for that is only given for bladed weapons */
@@ -1012,12 +1019,12 @@ doengrave(void)
      */
 
     de->otmp = getobj("write with", stylus_ok, GETOBJ_PROMPT);
-    if (!de->otmp) {/* otmp == &hands_obj if fingers */
+    if (!de->otmp) { /* de->otmp == &pseudoobj[pseudo_hands] if fingers */
         de->ret = ECMD_CANCEL;
         goto doengr_exit;
     }
 
-    if (de->otmp == &hands_obj) {
+    if (Is_pseudoobj(de->otmp)) {
         Strcat(strcpy(de->fbuf, "your "), body_part(FINGERTIP));
         de->writer = de->fbuf;
     } else {
@@ -1054,7 +1061,8 @@ doengrave(void)
         goto doengr_exit;
     }
     if (IS_GRAVE(levl[u.ux][u.uy].typ)) {
-        if (de->otmp == &hands_obj) { /* using only finger */
+        if (Is_pseudoobj(de->otmp)) {
+            /* using only finger */
             You("would only make a small smudge on the %s.",
                 surface(u.ux, u.uy));
             goto doengr_exit;
@@ -1225,16 +1233,17 @@ doengrave(void)
     doengrave_ctx_verb(de);
 
     /* Tell adventurer what is going on */
-    if (de->otmp != &hands_obj)
+    if (!Is_pseudoobj(de->otmp)) {
         You("%s the %s with %s%s.", de->everb, de->eloc,
             /* since doname() yields "N items" when quantity is more than
-               one, match that by using "1 of" rather than "one of" when
-               informing the player that the stack will be split */
+                one, match that by using "1 of" rather than "one of" when
+                informing the player that the stack will be split */
             (de->type == ENGRAVE && de->otmp->quan > 1L) ? "1 of " : "",
             doname(de->otmp));
-    else
-        You("%s the %s with your %s.",
-            de->everb, de->eloc, body_part(FINGERTIP));
+    } else {
+        You("%s the %s with your %s.", de->everb, de->eloc,
+            body_part(FINGERTIP));
+    }
 
     /* Prompt for engraving! */
     Sprintf(de->qbuf, "What do you want to %s the %s here?",
@@ -1343,7 +1352,8 @@ engrave(void)
     }
     /* Stylus might have been taken out of inventory and destroyed somehow.
      * Not safe to dereference stylus until after this. */
-    if (svc.context.engraving.stylus == &hands_obj) { /* bare finger */
+    if (Is_pseudoobj(svc.context.engraving.stylus)) {
+        /* bare finger */
         stylus = (struct obj *) 0;
     } else {
         for (stylus = gi.invent; stylus; stylus = stylus->nobj) {

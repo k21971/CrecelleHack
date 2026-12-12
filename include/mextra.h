@@ -1,4 +1,4 @@
-/* NetHack 5.0	mextra.h	$NHDT-Date: 1781973082 2026/06/20 16:31:22 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.50 $ */
+/* $NHDT-Header: NetHack 5.0 mextra.h 2026/06/20_22:26:43 NetHack-5.0:1.52 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Michael Allison, 2006. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -143,6 +143,14 @@ struct eshk {
     int visitct;            /* nr of visits by most recent customer */
     char customer[PL_NSIZ]; /* most recent customer */
     char shknam[PL_NSIZ];
+    long services;          /* Services offered */
+#define SHK_ID_BASIC   0x1
+#define SHK_ID_PREMIUM 0x2
+#define SHK_UNCURSE    0x4
+#define SHK_APPRAISE   0x8
+#define SHK_SPECIAL_A  0x10
+#define SHK_SPECIAL_B  0x20
+#define SHK_SPECIAL_C  0x40
 };
 
 /***

@@ -1,4 +1,4 @@
-/* NetHack 5.0	vision.c	$NHDT-Date: 1781973072 2026/06/20 16:31:12 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.78 $ */
+/* $NHDT-Header: NetHack 5.0 vision.c 2026/06/20_22:26:43 NetHack-5.0:1.80 $ */
 /* Copyright (c) Dean Luick, with acknowledgements to Dave Cohrs, 1990. */
 /* NetHack may be freely redistributed.  See license for details.       */
 
@@ -671,7 +671,8 @@ vision_recalc(int control)
             }
         }
 
-        visrange = (!night() && exposed_to_elements(&u.uz)) ? u.uenvirons.dt_vis : u.nv_range;
+        visrange = (!night() && exposed_to_elements(&u.uz))
+                        ? max(u.uenvirons.dt_vis, u.nv_range) : u.nv_range;
 
         if ((has_night_vision && u.xray_range < visrange) || (!night() && exposed_to_elements(&u.uz))) {
             if (!visrange) { /* range is 0 */

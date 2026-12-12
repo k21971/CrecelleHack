@@ -1,4 +1,4 @@
-/* NetHack 5.0	wield.c	$NHDT-Date: 1781973073 2026/06/20 16:31:13 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.124 $ */
+/* $NHDT-Header: NetHack 5.0 wield.c 2026/06/20_22:26:43 NetHack-5.0:1.126 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Robert Patrick Rankin, 2009. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -442,7 +442,7 @@ dowield(void)
     }
 
     /* Handle no object, or object in other slot */
-    if (wep == &hands_obj) {
+    if (wep == &pseudoobj[pseudo_hands] || Is_pseudoobj(wep)) {
         wep = (struct obj *) 0;
     } else if (wep == uswapwep) {
         return doswapweapon();
@@ -577,7 +577,7 @@ doquiver_core(const char *verb) /* "ready" or "fire" */
     if (!newquiver) {
         /* Cancelled */
         return ECMD_CANCEL;
-    } else if (newquiver == &hands_obj) { /* no object */
+    } else if (Is_pseudoobj(newquiver)) { /* no object */
         /* Explicitly nothing */
         if (uquiver) {
             You("now have no ammunition readied.");
@@ -800,6 +800,8 @@ wield_tool(struct obj *obj,
         undualweapon();
     if (obj->oclass != WEAPON_CLASS)
         gu.unweapon = TRUE;
+    if (uwep && is_defensive_weapon(uwep))
+        find_ac();
     return TRUE;
 }
 
@@ -941,6 +943,8 @@ uwepgone(void)
             if (!Blind)
                 pline("%s shining.", Tobjnam(uwep, "stop"));
         }
+        if (is_defensive_weapon(uwep))
+            find_ac();
         u.dualweap = FALSE;
         setworn((struct obj *) 0, W_WEP);
         gu.unweapon = TRUE;

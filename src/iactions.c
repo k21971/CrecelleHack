@@ -1,4 +1,4 @@
-/* NetHack 5.0	iactions.c	$NHDT-Date: 1781973051 2026/06/20 16:30:51 $  $NHDT-Branch: NetHack-5.0 $:$NHDT-Revision: 1.4 $ */
+/* $NHDT-Header: NetHack 5.0 iactions.c 2026/06/20_22:26:43 NetHack-5.0:1.6 $ */
 /* Copyright (c) Stichting Mathematisch Centrum, Amsterdam, 1985. */
 /*-Copyright (c) Pasi Kallinen, 2026. */
 /* NetHack may be freely redistributed.  See license for details. */
@@ -39,6 +39,7 @@ enum item_action_actions {
     IA_TWOWEAPON,
     IA_ZAP_OBJ,
     IA_WHATIS_OBJ, /* '/' specify inventory object */
+    IA_TUNE_OBJ,
 };
 
 /* construct text for the menu entries for IA_NAME_OBJ and IA_NAME_OTYP */
@@ -270,6 +271,10 @@ itemactions_pushkeys(struct obj *otmp, int act)
         cmdq_add_key(CQ_CANNED, 'i');     /* "i" == item from inventory */
         cmdq_add_key(CQ_CANNED, otmp->invlet);
         break;
+    case IA_TUNE_OBJ:
+        cmdq_add_ec(CQ_CANNED, dotune);
+        cmdq_add_key(CQ_CANNED, otmp->invlet);
+        break;
     }
 }
 
@@ -333,7 +338,8 @@ itemactions(struct obj *otmp)
         ia_addmenu(win, IA_APPLY_OBJ, 'a', "Use the can to grease an item");
     else if (otmp->otyp == LOCK_PICK
              || otmp->otyp == CREDIT_CARD
-             || otmp->otyp == SKELETON_KEY)
+             || otmp->otyp == SKELETON_KEY
+             || otmp->otyp == MASTER_KEY)
         ia_addmenu(win, IA_APPLY_OBJ, 'a', "Use this tool to pick a lock");
     else if (otmp->otyp == TINNING_KIT)
         ia_addmenu(win, IA_APPLY_OBJ, 'a', "Use this kit to tin a corpse");
@@ -414,6 +420,10 @@ itemactions(struct obj *otmp)
         ia_addmenu(win, IA_APPLY_OBJ, 'a', "Dig with this digging tool");
     else if (otmp->oclass == WAND_CLASS)
         ia_addmenu(win, IA_APPLY_OBJ, 'a', "Break this wand");
+    else if (is_stance_weapon(otmp))
+        ia_addmenu(win, IA_APPLY_OBJ, 'a', "Switch stances");
+    else if (otmp->oclass == TUNER_CLASS)
+        ia_addmenu(win, IA_APPLY_OBJ, 'a', "Tune an object with this tuner");
 
     /* 'c', 'C' - call an item or its type something */
     if (item_naming_classification(otmp, buf, buf2)) {
@@ -662,6 +672,12 @@ itemactions(struct obj *otmp)
 
             ia_addmenu(win, IA_WEAR_OBJ, 'W', buf);
         }
+    }
+
+    /* u: Tune object */
+    if (is_tunable(otmp)) {
+        ia_addmenu(win, IA_TUNE_OBJ, 'u',
+                    "tune this item");
     }
 
     /* x: Swap main and readied weapon */
