@@ -17,9 +17,9 @@ COMPRESSBIN="/bin/gzip"
 # fixed data to copy (leave blank to skip)
 NH_GIT="/home/build/CrecelleHack"
 # HACKDIR from include/config.h; aka nethack subdir inside chroot
-NHSUBDIR="crecellehack-1.6.0"
+NHSUBDIR="crecellehack-1.7.0"
 # VAR_PLAYGROUND from include/unixconf.h
-NH_VAR_PLAYGROUND="/crecellehack-1.6.0/var/"
+NH_VAR_PLAYGROUND="/crecellehack-1.7.0/var/"
 # END OF CONFIG
 ##############################################################################
 
@@ -100,8 +100,8 @@ set -e
 umask 022
 
 echo "Creating inprogress and extrainfo directories"
-mkdir -p "$NAO_CHROOT/dgldir/inprogress-cre160"
-chown "$USRGRP" "$NAO_CHROOT/dgldir/inprogress-cre160"
+mkdir -p "$NAO_CHROOT/dgldir/inprogress-cre170"
+chown "$USRGRP" "$NAO_CHROOT/dgldir/inprogress-cre170"
 mkdir -p "$NAO_CHROOT/dgldir/extrainfo-cre"
 chown "$USRGRP" "$NAO_CHROOT/dgldir/extrainfo-cre"
 
@@ -191,6 +191,13 @@ fi
 LIBS=`for lib in $LIBS; do echo $lib; done | sort | uniq`
 echo "Copying libraries:" $LIBS
 for lib in $LIBS; do
+        # Ubuntu 26.04+: ldd reports /usr/lib/x86_64-linux-gnu/...; the chroot
+        # keeps every library in /lib/x86_64-linux-gnu (searched first, and the
+        # only directory update-chroot-libs.sh maintains). The host's /lib is a
+        # symlink to usr/lib, so the rewritten path still works as the source.
+        case "$lib" in
+        /usr/lib/x86_64-linux-gnu/*) lib="/lib/x86_64-linux-gnu/${lib##*/}" ;;
+        esac
         mkdir -p "$NAO_CHROOT`dirname $lib`"
         if [ -f "$NAO_CHROOT$lib" ]
 	then
