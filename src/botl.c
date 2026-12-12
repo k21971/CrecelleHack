@@ -2630,13 +2630,18 @@ boolean
 parse_status_hl1(char *op, boolean from_configfile)
 {
 #define MAX_THRESH 21
-    char hsbuf[MAX_THRESH][QBUFSZ];
+    /* one extra row that is never written and so always empty:
+       parse_status_hl2() and parse_condition() walk s[] until an empty
+       field and also look one past the current one, so a line that fills
+       all MAX_THRESH fields must still be followed by an empty row, or they
+       read -- and Strcpy() into a BUFSZ stack buffer -- past the array */
+    char hsbuf[MAX_THRESH + 1][QBUFSZ];
     boolean rslt, badopt = FALSE;
     int i, fldnum, ccount = 0;
     char c;
 
     fldnum = 0;
-    for (i = 0; i < MAX_THRESH; ++i) {
+    for (i = 0; i <= MAX_THRESH; ++i) {
         hsbuf[i][0] = '\0';
     }
     while (*op && fldnum < MAX_THRESH && ccount < (QBUFSZ - 2)) {
@@ -2656,7 +2661,7 @@ parse_status_hl1(char *op, boolean from_configfile)
                     break;
                 }
             }
-            for (i = 0; i < MAX_THRESH; ++i) {
+            for (i = 0; i <= MAX_THRESH; ++i) {
                 hsbuf[i][0] = '\0';
             }
             fldnum = 0;
@@ -4455,7 +4460,7 @@ status_hilite_menu_fld(int fld)
         any = cg.zeroany;
         any.a_int = -1;
         add_menu(tmpwin, &nul_glyphinfo, &any, 'X', 0, ATR_NONE, clr,
-                 "Remove selected hilites", MENU_ITEMFLAGS_NONE);
+                 "Remove selected hilites", MENU_ITEMFLAGS_SKIPINVERT);
     }
 
 #ifndef SCORE_ON_BOTL
@@ -4471,7 +4476,7 @@ status_hilite_menu_fld(int fld)
         any = cg.zeroany;
         any.a_int = -2;
         add_menu(tmpwin, &nul_glyphinfo, &any, 'Z', 0, ATR_NONE,
-                 clr, "Add new hilites", MENU_ITEMFLAGS_NONE);
+                 clr, "Add new hilites", MENU_ITEMFLAGS_SKIPINVERT);
     }
 
     Sprintf(buf, "Current %s hilites:", initblstats[fld].fldname);

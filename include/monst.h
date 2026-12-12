@@ -180,7 +180,10 @@ struct monst {
     Bitfield(mwounded_legs, 1); /* wounded legs */
 
     Bitfield(mbleeding, 1); /* mon is bleeding */
-    /* 7 spare bits */
+    Bitfield(mtimed_sleep, 1); /* Meaningful only while mfrozen is
+				* non-zero and mcanmove is clear */
+    Bitfield(msparebit, 1);
+    /* 5 spare bits */
 
     unsigned long mstrategy; /* for monsters with mflag3: current strategy */
 #ifdef NHSTDC
@@ -267,6 +270,8 @@ struct monst {
 
 #define engulfing_u(mon) (u.uswallow && (u.ustuck == (mon)))
 #define helpless(mon) ((mon)->msleeping || !(mon)->mcanmove)
+#define timed_sleep(mon) \
+    ((mon)->mtimed_sleep && (mon)->mfrozen && !(mon)->mcanmove)
 
 #define mon_perma_blind(mon) (!mon->mcansee && !mon->mblinded)
 
